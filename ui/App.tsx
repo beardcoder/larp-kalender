@@ -140,8 +140,9 @@ function Sidebar({ active, unread }: { active: TabName; unread: number }) {
           {unread ? <span class="side-badge">{unread > 9 ? "9+" : unread}</span> : null}
         </a>
       </nav>
-      <a class="btn primary side-cta" href="/vorschlagen">
-        <Icon name="plus" size={18} /> Vorschlagen
+      <a class="btn primary side-cta" href="/vorschlagen" aria-label="Veranstaltung vorschlagen">
+        <Icon name="plus" size={20} />
+        <span>Vorschlagen</span>
       </a>
     </aside>
   );

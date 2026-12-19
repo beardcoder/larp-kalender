@@ -50,14 +50,16 @@ export function Screen({ title, large, lead, actions, onRefresh, footer, hero, c
 
     // The bar shows the title once the large title is hidden behind it, and a hairline once content scrolls below.
     // Classes are toggled directly: scrolling never re-renders the screen.
-    // Over a hero image the bar stays clear until the image scrolled away.
     const hero = root.querySelector<HTMLElement>(".hero");
     const onScroll = () => {
       const y = scroller.scrollTop;
       const edge = bar.offsetHeight;
       if (!edge) return; // not laid out (hidden screen)
-      bar.classList.toggle("is-shaded", hero ? y > hero.offsetHeight - edge : y > 2);
-      bar.classList.toggle("is-scrolled", hero ? y > hero.offsetHeight : compact ? y > 24 : sentinel.offsetTop - y < edge);
+      // A hero behind the bar (phone) keeps it clear until the picture scrolled away; one below it (wide) does not.
+      const heroBottom = hero ? hero.offsetTop + hero.offsetHeight - y : 0;
+      const behind = !!hero && hero.offsetTop < edge;
+      bar.classList.toggle("is-shaded", behind ? heroBottom < edge : y > 2);
+      bar.classList.toggle("is-scrolled", hero ? heroBottom < edge : compact ? y > 24 : sentinel.offsetTop - y < edge);
     };
     onScroll();
     requestAnimationFrame(onScroll);

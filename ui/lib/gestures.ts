@@ -149,8 +149,10 @@ export function longPress(el: HTMLElement, onPress: (x: number, y: number) => vo
     el.classList.remove("is-pressing");
   };
   const down = (e: PointerEvent) => {
-    if (e.pointerType === "mouse") return;
+    // A press that opened the menu usually ends on the menu's backdrop, so its click never reaches the row:
+    // forget it on the next press, or the next tap on this row would be swallowed.
     fired = false;
+    if (e.pointerType === "mouse") return;
     start = { x: e.clientX, y: e.clientY };
     cancel();
     el.classList.add("is-pressing");

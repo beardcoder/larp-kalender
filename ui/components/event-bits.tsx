@@ -2,7 +2,7 @@
 
 import type { Child } from "hono/jsx";
 import { computed } from "hono/jsx/signal";
-import { daysBetween, formatDateRange, monthShort, parseDate, weekdayShort } from "../../lib/shared/format.ts";
+import { daysBetween, durationDays, formatDateRange, monthShort, parseDate, weekdayShort } from "../../lib/shared/format.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { COUNTRIES, EVENT_TYPES, GENRES, REGISTRATION_STATUS } from "../../lib/shared/vocab.ts";
 import { $data, useData } from "../lib/data.ts";
@@ -26,22 +26,14 @@ export function toneOf(e: LarpEvent, today: string): Tone {
   return "closed";
 }
 
-export function DateBlock({ event: e, size = "md" }: { event: LarpEvent; size?: "md" | "lg" }) {
+/** Start day of an event: weekday, day, month (the length goes into the row's text). */
+export function DateBlock({ event: e }: { event: LarpEvent }) {
   const s = parseDate(e.startDate);
-  const end = parseDate(e.endDate);
-  const multi = e.startDate !== e.endDate;
-  const sameMonth = s.getMonth() === end.getMonth();
   return (
-    <div class={`date date-${size}`} aria-hidden="true">
+    <div class="date" aria-hidden="true">
       <span class="date-wd">{weekdayShort(s.getDay())}</span>
-      <span class="date-day">
-        {s.getDate()}
-        {multi && sameMonth ? <span class="date-to">–{end.getDate()}</span> : null}
-      </span>
-      <span class="date-mon">
-        {monthShort(s.getMonth())}
-        {multi && !sameMonth ? `–${monthShort(end.getMonth())}` : ""}
-      </span>
+      <span class="date-day">{s.getDate()}</span>
+      <span class="date-mon">{monthShort(s.getMonth())}</span>
     </div>
   );
 }
@@ -142,7 +134,16 @@ export function EventRow({ event: e, removable = false, selected = false }: { ev
     };
   });
 
-  const meta = [genreText(e), EVENT_TYPES[e.eventType], placeLine(e), km !== null ? `${Math.round(km)} km` : ""].filter(Boolean);
+  const days = durationDays(e.startDate, e.endDate);
+  const place = placeLine(e);
+  const type = EVENT_TYPES[e.eventType];
+  const genres = e.genres.map((g) => GENRES[g]).filter((g) => g !== type);
+  const meta = [
+    km !== null ? `${place ? `${place}, ` : ""}${Math.round(km)} km` : place,
+    days > 1 ? `${days} Tage` : e.startTime ? `ab ${e.startTime} Uhr` : "",
+    type,
+    genres.length ? genres[0] + (genres.length > 1 ? ` +${genres.length - 1}` : "") : "",
+  ].filter(Boolean);
 
   return (
     <li class={`event-item tone-${tone}${removable || fav ? " is-fav" : ""}`} ref={mount}>
