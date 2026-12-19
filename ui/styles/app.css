@@ -18,10 +18,15 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
+  /* Bars reach into the home indicator area; their content keeps clear of the indicator itself, which needs less
+     room than the full safe area reports. */
+  --safe-bar: max(0px, calc(var(--safe-bottom) - 12px));
+
   --bar: 52px;
   --bar-h: calc(var(--bar) + var(--safe-top));
-  --tab: 56px;
-  --tab-h: calc(var(--tab) + var(--safe-bottom));
+  --tab: 50px;
+  --tab-h: calc(var(--tab) + var(--safe-bar));
+  --foot-h: calc(68px + max(10px, var(--safe-bar)));
 
   --glass: color-mix(in oklab, var(--bg) 80%, transparent);
   --glass-strong: color-mix(in oklab, var(--bg) 90%, transparent);
@@ -139,7 +144,7 @@ body {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   padding-top: var(--bar-h);
-  padding-bottom: calc(var(--tab-h) + 32px);
+  padding-bottom: calc(var(--tab-h) + 24px);
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
@@ -296,7 +301,7 @@ body {
   display: flex;
   justify-content: center;
   height: var(--tab-h);
-  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  padding: 0 var(--safe-right) var(--safe-bar) var(--safe-left);
   background: var(--glass);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
@@ -1572,7 +1577,9 @@ body {
 /* Narrow: the picture runs under the translucent bar, edge to edge. */
 .detail .scroller {
   padding-top: 0;
-  padding-bottom: calc(112px + var(--safe-bottom));
+}
+.screen-inner:has(> .screen-footer) .scroller {
+  padding-bottom: calc(var(--foot-h) + 24px);
 }
 .hero {
   position: relative;
@@ -1789,7 +1796,7 @@ body {
   position: absolute;
   inset: auto 0 0;
   z-index: 10;
-  padding: 10px var(--inset) calc(10px + var(--safe-bottom));
+  padding: 10px var(--inset) max(10px, var(--safe-bar));
   background: var(--glass);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
@@ -1809,8 +1816,8 @@ body {
   display: grid;
   place-items: center;
   flex: none;
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   border-radius: 14px;
   background: var(--surface-2);
   color: var(--accent);
@@ -1824,7 +1831,7 @@ body {
 }
 .cta {
   flex: 1;
-  min-height: 52px;
+  min-height: 48px;
   border-radius: 14px;
   font-size: 17px;
 }
@@ -2070,7 +2077,7 @@ body {
   display: flex;
   gap: 10px;
   margin: 0 -20px;
-  padding: 12px 20px calc(12px + var(--safe-bottom));
+  padding: 12px 20px max(12px, var(--safe-bar));
   background: var(--glass-surface);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
@@ -2180,7 +2187,7 @@ body {
   pointer-events: none;
 }
 .app:has(.tabbar.is-hidden) ~ .toasts {
-  bottom: calc(86px + var(--safe-bottom));
+  bottom: calc(var(--foot-h) + 12px);
 }
 .toast {
   display: flex;
@@ -2238,14 +2245,17 @@ html:not(.is-ready) .navbar {
     display: none;
   }
   .scroller {
-    padding-bottom: 56px;
+    padding-bottom: 32px;
   }
-  .detail .scroller {
-    padding-bottom: calc(112px + var(--safe-bottom));
+  .screen-inner:has(> .screen-footer) .scroller {
+    padding-bottom: calc(var(--foot-h) + 24px);
   }
   .toasts,
   .app:has(.tabbar.is-hidden) ~ .toasts {
-    bottom: calc(24px + var(--safe-bottom));
+    bottom: calc(20px + var(--safe-bar));
+  }
+  .app:has(.screen:not([hidden]) .screen-footer) ~ .toasts {
+    bottom: calc(var(--foot-h) + 12px);
   }
 
   .app {
@@ -2257,7 +2267,7 @@ html:not(.is-ready) .navbar {
     align-items: center;
     gap: 24px;
     min-height: 0;
-    padding: calc(16px + var(--safe-top)) 8px calc(16px + var(--safe-bottom)) calc(8px + var(--safe-left));
+    padding: calc(16px + var(--safe-top)) 8px max(16px, var(--safe-bar)) calc(8px + var(--safe-left));
     border-right: 1px solid var(--line);
     background: var(--bg);
     overflow-y: auto;
