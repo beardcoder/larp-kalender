@@ -11,6 +11,7 @@ import { startNotices } from "./lib/notices.ts";
 import { startPushSync } from "./lib/push.ts";
 import { initRouter, navigate } from "./lib/router.ts";
 import { $theme, applyTheme } from "./lib/state.ts";
+import { watchViewport } from "./lib/viewport.ts";
 
 const bootEl = document.getElementById("boot");
 const boot = JSON.parse(bootEl?.textContent || "{}") as Boot;
@@ -19,6 +20,7 @@ initData(boot);
 initRouter();
 render(<App />, document.getElementById("app")!);
 document.documentElement.classList.add("is-ready");
+watchViewport();
 
 $theme.subscribe(applyTheme);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme($theme.peek()));

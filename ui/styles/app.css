@@ -24,7 +24,7 @@
 
   --bar: 52px;
   --bar-h: calc(var(--bar) + var(--safe-top));
-  --tab: 50px;
+  --tab: 56px;
   --tab-h: calc(var(--tab) + var(--safe-bar));
   --foot-h: calc(68px + max(10px, var(--safe-bar)));
 
@@ -39,6 +39,17 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+}
+/* Home Screen apps: 100vh makes iOS lay out the full screen where it would leave a strip empty at the bottom.
+   ui/lib/viewport.ts takes it back if iOS does not follow, and drops the home indicator inset while a strip stays. */
+@media (display-mode: standalone) {
+  html:not(.is-viewport-clamped),
+  html:not(.is-viewport-clamped) body {
+    height: 100vh;
+  }
+}
+html.has-viewport-strip {
+  --safe-bar: 0px;
 }
 #app {
   height: 100%;
@@ -317,8 +328,9 @@ body {
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 3px;
+  padding-top: 8px;
   max-width: 128px;
   color: var(--ink-3);
   font-size: 10.5px;
