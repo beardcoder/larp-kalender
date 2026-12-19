@@ -166,7 +166,7 @@ export function openDb(dataDir: string, file = "larp-kalender.sqlite"): Database
   let path = ":memory:";
   if (dataDir !== ":memory:") {
     mkdirSync(dataDir, { recursive: true });
-    path = join(/*turbopackIgnore: true*/ dataDir, file);
+    path = join(dataDir, file);
   }
   const db = new Database(path, { create: true, strict: true });
   db.exec("PRAGMA journal_mode = WAL");

@@ -375,15 +375,20 @@ export function page(title: string, body: string, status = 200): Response {
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>${escapeHtml(title)} · LARP-Kalender</title>
 <style>
-:root{color-scheme:dark;--bg:#161513;--panel:#1c1a18;--ink:#efe9de;--muted:#8a847a;--accent:#ff7a3d;--line:rgba(239,233,222,.12)}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);
-font:16px/1.5 system-ui,sans-serif;padding:16px}main{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);
-border-radius:16px;padding:28px}h1{font:500 1.6rem/1.2 system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 16px}label{display:grid;gap:6px;margin:14px 0;font-size:.9rem;color:var(--muted)}
-input{font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.actions{display:flex;gap:10px;margin-top:20px}button{font:inherit;font-weight:500;padding:12px 16px;border-radius:8px;border:1px solid var(--line);
-background:transparent;color:var(--ink);cursor:pointer}button.primary{background:var(--accent);border-color:transparent;color:#1a0d05;flex:1}
-.muted,.who{color:var(--muted);font-size:.9rem}.error{color:#ff9aa6}
+:root{color-scheme:light dark;--bg:#f3f1ec;--panel:#fbfaf7;--ink:#1b2427;--muted:#7b8487;--accent:#2e5e51;--on-accent:#f7f6f2;--line:rgb(27 36 39/.12);--error:#b23a35}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1315;--panel:#161d20;--ink:#e8ebe7;--muted:#78837f;--accent:#86bba6;--on-accent:#0d1614;--line:rgb(232 235 231/.1);--error:#e8837a}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;color:var(--ink);
+background:radial-gradient(ellipse 80% 60% at 50% 110%,color-mix(in oklab,var(--accent) 22%,transparent),transparent),var(--bg);
+font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{width:100%;max-width:420px;background:var(--panel);border-radius:22px;padding:32px 28px 26px;box-shadow:inset 0 0 0 1px var(--line),0 14px 48px rgb(16 22 24/.14)}
+main::before{content:"";display:block;width:48px;height:48px;margin-bottom:18px;border-radius:13px;background:url(/icons/icon.svg) center/cover}
+h1{font-size:1.75rem;line-height:1.1;font-weight:700;letter-spacing:-.025em;margin:0 0 14px}p{margin:0 0 10px}
+label{display:grid;gap:6px;margin:14px 0;font-size:.85rem;font-weight:600;color:var(--muted)}
+input{font:inherit;font-size:1rem;padding:11px 12px;border-radius:10px;border:0;box-shadow:inset 0 0 0 1px var(--line);background:var(--bg);color:var(--ink);outline:0}
+input:focus{box-shadow:inset 0 0 0 2px var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.actions{display:flex;gap:10px;margin-top:22px}button{font:inherit;font-weight:600;min-height:46px;padding:0 18px;border-radius:12px;border:0;
+box-shadow:inset 0 0 0 1px var(--line);background:transparent;color:var(--ink);cursor:pointer}button.primary{background:var(--accent);box-shadow:none;color:var(--on-accent);flex:1}
+.muted,.who{color:var(--muted);font-size:.9rem}.error{color:var(--error);font-weight:500}
 </style></head><body><main><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`;
   return new Response(html, {
     status,

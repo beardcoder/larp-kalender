@@ -5,6 +5,4 @@ dist
 *.sqlite*
 .playwright-mcp
 .DS_Store
-.next
-next-env.d.ts
 *.tsbuildinfo

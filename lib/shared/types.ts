@@ -81,3 +81,21 @@ export interface ActivityItem {
   text: string;
   at: string;
 }
+
+/** The signed-in visitor as the app sees them: synced bookmarks and the private calendar feed. */
+export interface Account {
+  name: string;
+  email: string;
+  favorites: number[];
+  feedToken: string;
+  /** Editors and administrators also get a link to the backend. */
+  staff: boolean;
+}
+
+/** Everything the app needs to render, embedded in the page and refreshed from /api/app. */
+export interface AppData {
+  events: LarpEvent[];
+  activity: ActivityItem[];
+  today: string;
+  account: Account | null;
+}

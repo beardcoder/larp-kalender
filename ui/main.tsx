@@ -1,0 +1,66 @@
+/**
+ * Browser entry: reads the data the page was rendered with, starts the router and renders the app over the
+ * server markup. Then the app-wide side effects: theme, bookmark sync, notices, live refresh, service worker.
+ */
+
+import { render } from "hono/jsx/dom";
+import { App } from "./App.tsx";
+import { toast } from "./components/Toasts.tsx";
+import { initData, refresh, startFavoriteSync, type Boot } from "./lib/data.ts";
+import { startNotices } from "./lib/notices.ts";
+import { startPushSync } from "./lib/push.ts";
+import { initRouter, navigate } from "./lib/router.ts";
+import { $theme, applyTheme } from "./lib/state.ts";
+
+const bootEl = document.getElementById("boot");
+const boot = JSON.parse(bootEl?.textContent || "{}") as Boot;
+
+initData(boot);
+initRouter();
+render(<App />, document.getElementById("app")!);
+document.documentElement.classList.add("is-ready");
+
+$theme.subscribe(applyTheme);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme($theme.peek()));
+startFavoriteSync();
+startNotices();
+
+/* ---------- live: the server hints that events or activity changed ---------- */
+
+let source: EventSource | null = null;
+let wasOpen = false;
+const reload = () => void refresh();
+
+function openLive(): void {
+  if (source) return;
+  source = new EventSource("/api/live");
+  source.addEventListener("events", reload);
+  source.addEventListener("activity", reload);
+  // A reconnect may have missed hints: refresh once it is back.
+  source.addEventListener("open", () => (wasOpen ? reload() : (wasOpen = true)));
+}
+
+function closeLive(): void {
+  source?.close();
+  source = null;
+}
+
+document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" ? openLive() : closeLive()));
+addEventListener("online", reload);
+if (document.visibilityState === "visible") openLive();
+
+/* ---------- service worker: offline shell, push, notification taps ---------- */
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker
+    .register("/sw.js", { scope: "/" })
+    .then(() => startPushSync())
+    .catch((err) => console.warn("Service worker registration failed", err));
+  navigator.serviceWorker.addEventListener("message", (e: MessageEvent) => {
+    const msg = e.data as { type?: string; url?: string; title?: string } | null;
+    if (msg?.type === "push") {
+      reload();
+      if (msg.title) toast(msg.title);
+    } else if (msg?.type === "navigate" && msg.url?.startsWith("/")) navigate(msg.url);
+  });
+}

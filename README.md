@@ -7,57 +7,67 @@ Live: https://larp.letsbenow.de (not indexed by search engines)
 
 ## Features
 
-- **Public PWA** (German): agenda list grouped by month, month calendar, event detail sheet, genre/type/country
-  filters, radius search around a postcode/town (`/api/places`, proxied to OpenStreetMap Nominatim with cache
-  and 1 req/s throttle) or the device location, optional sorting by distance, bookmarks, "new since last visit" markers,
-  offline fallback, installable, web push (new events and relevant changes – registration open,
-  waitlist/sold out, cancelled, new date or place – batched per device and filtered by genre; changes of bookmarked
-  events always; reminders: registration opens, deadline in ≤3 days, start in ≤7 days), in-app notification center
-  (`/benachrichtigungen`, fed by `/api/notifications` plus on-device reminders for bookmarks – works without push too,
-  unread count on the bell and the app icon via the Badging API; dismiss per entry or per section; only seen/dismissed
-  ids are kept on the device and pruned when entries leave the 30-day feed – nothing is stored per person on the server),
-  live updates while the app is open (Server-Sent Events on `/api/live`: hints to refresh, connection only while the
-  app is visible), notification taps routed inside the open app (service worker messages), event suggestion form
-  (lands as draft).
-- **Accounts**: one login for frontend and backend. Visitors can register as *member* (`/mehr#konto`) to sync
-  bookmarks across devices and get a private, auto-updating bookmark feed (`/kalender.ics?feed=<token>`).
+- **Public PWA** (German) that behaves like a native app: a stack navigator with push/pop slide transitions and swipe
+  back from the left edge, tab roots that stay mounted (each keeps its scroll position), large titles that collapse into
+  a translucent navigation bar, pull to refresh, swipe a row left to bookmark (or remove, with undo), long press or right
+  click for a context menu, bottom sheets that follow the finger and close with the back gesture, a month calendar paged
+  by swiping, haptics where the device has them, toasts with undo. On wide screens a sidebar replaces the tab bar and an
+  opened event appears beside the list (split view).
+- **Nordic design**: paper and slate instead of white and black, pine green for actions, ochre for "soon", lingonberry
+  for what needs attention, hairlines instead of borders, Schibsted Grotesk and Familjen Grotesk (self-hosted). Every
+  event without an image gets its own generated fjell landscape. Light and dark, following the system or chosen in the app.
+- **Content**: agenda grouped by month, month calendar, event detail, genre/type/country filters, radius search around a
+  postcode/town (`/api/places`, proxied to OpenStreetMap Nominatim with cache and 1 req/s throttle) or the device
+  location, sorting by distance, bookmarks, "new since last visit" markers, event suggestion form (lands as draft).
+- **Notifications**: web push (new events and relevant changes – registration open, waitlist/sold out, cancelled, new
+  date or place – batched per device and filtered by genre; changes of bookmarked events always; reminders: registration
+  opens, deadline in ≤3 days, start in ≤7 days), in-app notification center (`/benachrichtigungen`, fed by
+  `/api/notifications` plus on-device reminders – works without push too, unread count on the bell and on the app icon
+  via the Badging API; only seen/dismissed ids are kept on the device), live updates while the app is open
+  (Server-Sent Events on `/api/live`, connected only while the app is visible), offline fallback, installable.
+- **Accounts**: one login for app and backend. Visitors can register as *member* (`/mehr/konto`) to sync bookmarks
+  across devices and get a private, auto-updating bookmark feed (`/kalender.ics?feed=<token>`).
   Only *admin* and *editor* accounts can open `/admin`, create API tokens, use MCP or connect AI clients.
 - **Calendar export**: subscribable iCal feed `/kalender.ics` (filters `genre`, `type`, `country`,
   `registration`, `q`, `ids`, `deadlines=1` adds registration deadlines as separate entries), single event
   `.ics`, Google/Outlook links, CSV export `/veranstaltungen.csv` (Excel friendly, `;` + BOM, `?sep=,`), RSS
   `/feed.xml`, JSON `/api/events`.
-- **Admin backend** `/admin` (German): events with drafts/suggestions review, duplicate warnings, users with roles
-  (admin/editor), personal API tokens, OAuth connections, MCP setup guide incl. a ready-to-use ChatGPT task prompt.
+- **Admin backend** `/admin` (German, server-rendered forms that work without JavaScript): events with
+  drafts/suggestions review, duplicate warnings, users with roles (admin/editor/member), personal API tokens, OAuth
+  connections, MCP setup guide incl. a ready-to-use ChatGPT task prompt.
 - **MCP server** `/mcp` (Streamable HTTP, stateless) with OAuth 2.1 (dynamic client registration, PKCE) for
   claude.ai and ChatGPT connectors, or Bearer API tokens (`lk_…`) for Claude Code and scripts.
 - Duplicate detection (same link or similar title within a week) for every create.
 - Background geocoding via OpenStreetMap Nominatim (for radius search and maps).
 - `noindex` everywhere (`X-Robots-Tag`, meta tag, `robots.txt`) unless `ALLOW_INDEXING=true`.
-- Next.js standalone server on Bun with `--smol`, SQLite, ~100 MB RSS.
+- One Bun process with SQLite, ~60 MB RSS.
 
 ## Stack
 
-Next.js 16 (App Router) on Bun · React 19 · bun:sqlite · MCP TypeScript SDK · Zod · web-push · next/font (Bricolage
-Grotesque, Inter Tight, self-hosted at build time).
+[Hono](https://hono.dev) on Bun · `hono/jsx` for server rendering, `hono/jsx/dom` with `hono/jsx/signal` in the
+browser (the same components render on both sides) · bun:sqlite · Zod · MCP TypeScript SDK · web-push.
+`Bun.build` bundles the browser code and styles; there is no other build tool.
 
 ## Project layout
 
 | Path | What lives there |
 | --- | --- |
-| `app/(app)/` | Public pages. The layout loads upcoming events, activity and the account once; pages render them. |
-| `app/termin/…`, `app/(app)/termin/[slug]` | Event page (server rendered, Open Graph tags) and single-event `.ics`. |
-| `app/admin/` | Editorial backend: server components for lists, server actions (`actions.ts`) for every change. |
-| `app/actions.ts` | Server actions of the public app: login, registration, profile, bookmark sync, suggestions. |
-| `app/api/`, `app/kalender.ics`, `app/veranstaltungen.csv`, `app/feed.xml` | Route handlers: JSON API, feeds, push, places, live (SSE). |
-| `app/mcp`, `app/oauth`, `app/.well-known` | MCP endpoint and the OAuth 2.1 server for AI clients. |
-| `components/` | UI. `AppData.tsx` holds the client context plus app-wide effects (theme, live refresh, service worker). |
+| `server/app.ts` | The Hono app: security headers, CORS for public feeds, compression, CSRF check for forms, static files, error handling. `server/index.ts` starts it with `Bun.serve`. |
+| `server/routes/api.ts` | JSON API of the app (`defineHandler` + Zod): events, app data, notifications, live (SSE), places, push, accounts, suggestions. |
+| `server/routes/integrations.ts` | Feeds (iCal, CSV, RSS), the MCP endpoint and the OAuth 2.1 server for AI clients. |
+| `server/pages/app.tsx` | App pages: every app URL renders the shell on the server (`jsxRenderer`) with its data embedded, Open Graph tags per event. |
+| `server/admin/` | Editorial backend: server-rendered pages and plain form posts (post/redirect/get with flash messages). |
+| `ui/` | The browser app. `App.tsx` is the stack navigator, `screens/` the screens, `components/` shared pieces, `lib/` signals (data, router, device state, push, notices) and gestures. `admin.ts` is the backend's small script, `sw.ts` the service worker. |
+| `ui/styles/` | `base.css` (tokens, fonts, buttons) shared by `app.css` and `admin.css`. |
 | `lib/server/` | Framework-free domain code: database, events, users, push, feeds, OAuth, MCP, geocoding. `getApp()` is the per-process singleton. |
-| `lib/client/` | Device-local state (bookmarks, filters, radius centre, push preferences, notification read state). |
 | `lib/shared/` | Vocabularies, types, date formatting and reminder rules used on both sides. |
-| `public/sw.js` | Service worker (offline fallback, push), plain JavaScript. |
+| `scripts/build.ts` | Builds `dist/`: hashed bundles, styles and fonts, the service worker with its precache list, `.br`/`.gz` copies. |
 
-Mutations from the UI are server actions (Next.js checks their origin, so no custom CSRF header). Open windows refresh
-via `router.refresh()` when `/api/live` hints that events or activity changed.
+State in the browser lives in signals: server data in `ui/lib/data.ts`, the navigation stack in `ui/lib/router.ts`
+(kept in `history.state`, so back/forward and reloads restore it), device-only state (bookmarks, filters, radius,
+theme) in localStorage-backed signals. Gestures and animations work on the DOM directly (`ui/lib/gestures.ts`) and
+never re-render. Forms of other sites are refused (`hono/csrf`); the app's own JSON calls carry the session cookie
+(`SameSite=Lax`).
 
 ## MCP tools
 
@@ -85,25 +95,25 @@ Connect Claude Code: `claude mcp add --transport http --scope user larp-kalender
 | `GEOCODE` | `true` | Geocode addresses via Nominatim. |
 | `ALLOW_INDEXING` | `false` | Allow search engines. |
 | `OAUTH_REDIRECT_HOSTS` | – | Extra hosts allowed as OAuth redirect targets (built in: claude.ai, claude.com, chatgpt.com, chat.openai.com, platform.openai.com; http://localhost always). |
-| `HOSTNAME` / `PORT` | `0.0.0.0` / `3000` | HTTP listener (Next.js standalone server). |
+| `HOST` / `PORT` | `0.0.0.0` / `3000` | HTTP listener. |
 
 ## Development
 
 ```bash
 bun install
 cp .env.example .env
-bun scripts/seed-demo.ts   # fictional demo events (local only)
-bun run dev                # http://localhost:3000
+bun run seed:demo          # fictional demo events (local only)
+bun run dev                # builds and watches ui/, restarts the server: http://localhost:3000
 bun test
 bun run typecheck
-bun run build              # .next/standalone, run with: bun --smol .next/standalone/server.js
+bun run build && bun run start
 ```
 
 Users on the command line: `PASSWORD=… bun scripts/user.ts create <email> <name> [admin|editor|member]` and
 `PASSWORD=… bun scripts/user.ts password <email>`.
 
 Icons (favicons, app/maskable/Apple icons, notification badge, shortcut icons, `og-image.png`) are generated
-with `bun scripts/make-icons.ts` (needs ImageMagick).
+with `bun scripts/make-icons.ts` (renders with Playwright's Chromium, packs `favicon.ico` with ImageMagick).
 
 ## Deployment
 

@@ -1,66 +1,128 @@
-/** Generate all PWA artwork. Requires ImageMagick; run: bun scripts/make-icons.ts */
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+/**
+ * Generates the PWA artwork in public/icons: a fjell under a low sun on pine, the same landscape the app draws.
+ * Rendered in Chromium (Playwright) so the social image uses the app's fonts; ImageMagick packs favicon.ico.
+ *
+ *   bun scripts/make-icons.ts
+ */
+
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 const root = join(import.meta.dir, "..");
 const out = join(root, "public/icons");
 mkdirSync(out, { recursive: true });
-const temp = mkdtempSync(join(tmpdir(), "larp-icons-"));
 
+const PINE = "#2e5e51";
+const PINE_DARK = "#21463c";
+const PAPER = "#f3f1ec";
+const SUN = "#e2a956";
+const RIDGE_FAR = "#8fb3a5";
+const RIDGE_MID = "#5f8f80";
+const RIDGE_NEAR = "#f3f1ec";
 
-function outline(cx: number, cy: number, r: number): string {
-  return Array.from({ length: 120 }, (_, i) => {
-    const a = i * Math.PI / 60;
-    const radius = r * (1 + 0.025 * Math.sin(7 * a) + 0.014 * Math.sin(13 * a + 1.3) + 0.018 * Math.sin(3 * a + 0.4));
-    return `${i ? "L" : "M"}${(cx + Math.cos(a) * radius).toFixed(2)},${(cy + Math.sin(a) * radius).toFixed(2)}`;
-  }).join("") + "Z";
+/** The mark on a 100×100 grid: a low sun behind a fjell, a softer ridge and paper-white ground. */
+function mark(simple = false): string {
+  return [
+    `<circle cx="69" cy="31" r="${simple ? 14 : 12}" fill="${SUN}"/>`,
+    `<path d="M0 72 L19 54 L29 60 L49 35 L63 51 L73 45 L100 66 V100 H0Z" fill="${RIDGE_FAR}" stroke="${RIDGE_FAR}" stroke-width="3" stroke-linejoin="round"/>`,
+    simple ? "" : `<path d="M0 79 C14 73 24 68 36 70 C50 72 60 80 74 76 C84 73 92 70 100 72 V100 H0Z" fill="${RIDGE_MID}"/>`,
+    `<path d="M0 88 C20 82 36 80 52 84 C68 88 82 84 100 86 V100 H0Z" fill="${RIDGE_NEAR}"/>`,
+  ].join("");
 }
-function star(cx: number, cy: number, outer: number, inner: number): string {
-  return Array.from({ length: 16 }, (_, i) => {
-    const a = i * Math.PI / 8 - Math.PI / 2;
-    const r = i % 2 ? inner : i % 4 ? outer * 0.66 : outer;
-    return `${i ? "L" : "M"}${(cx + Math.cos(a) * r).toFixed(2)},${(cy + Math.sin(a) * r).toFixed(2)}`;
-  }).join("") + "Z";
+
+/** Square icon: rounded (any purpose) or full bleed (maskable, Apple). The sun stays inside the maskable safe zone. */
+function icon(size: number, opts: { radius?: number; simple?: boolean } = {}): string {
+  const { radius = 22, simple = false } = opts;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100">
+<defs><clipPath id="c"><rect width="100" height="100" rx="${radius}"/></clipPath>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${PINE}"/><stop offset="1" stop-color="${PINE_DARK}"/></linearGradient></defs>
+<g clip-path="url(#c)"><rect width="100" height="100" fill="url(#g)"/>${mark(simple)}</g></svg>`;
 }
-const defs = "";
-function mark(cx: number, cy: number, r: number, glyph = "star", simple = false): string {
-  const shape = outline(cx, cy, r);
-  const s = r / 100;
-  let symbol = `<path d="${star(cx, cy, r * .53, r * (simple ? .19 : .13))}"/>`;
-  if (glyph === "calendar") symbol = `<path d="M${cx-36*s} ${cy-30*s}h${72*s}v${65*s}h${-72*s}z M${cx-27*s} ${cy-3*s}v${29*s}h${54*s}v${-29*s}z" fill="#15110e" fill-rule="evenodd"/><path d="M${cx-25*s} ${cy-40*s}h${10*s}v${25*s}h${-10*s}z M${cx+15*s} ${cy-40*s}h${10*s}v${25*s}h${-10*s}z" fill="#15110e"/>`;
-  if (glyph === "bookmark") symbol = `<path d="M${cx-26*s} ${cy-39*s}h${52*s}v${80*s}l${-26*s} ${-18*s}l${-26*s} ${18*s}z"/>`;
-  if (glyph === "suggest") symbol = `<path d="M${cx-38*s} ${cy-6*s}h${32*s}v${-32*s}h${12*s}v${32*s}h${32*s}v${12*s}h${-32*s}v${32*s}h${-12*s}v${-32*s}h${-32*s}z" fill="#15110e"/>`;
-  if (glyph === "bell") symbol = `<path d="M${cx-30*s} ${cy+20*s}v${-22*s}a${30*s} ${30*s} 0 0 1 ${60*s} 0v${22*s}l${10*s} ${10*s}h${-80*s}z"/><path d="M${cx-11*s} ${cy+36*s}h${22*s}a${11*s} ${11*s} 0 0 1 ${-22*s} 0z"/>`;
-  return `<path d="${shape}" fill="#ec6a32" stroke="#b8451f" stroke-width="${r*.035}"/><circle cx="${cx}" cy="${cy+r*.025}" r="${r*.78}" fill="#963618"/><circle cx="${cx}" cy="${cy}" r="${r*.76}" fill="#de5a28" stroke="#963618" stroke-width="${r*.035}"/><circle cx="${cx}" cy="${cy-r*.012}" r="${r*.76}" fill="none" stroke="#ffb38a" stroke-opacity=".55" stroke-width="${r*.018}"/>${simple ? "" : `<path d="M${cx-r*.66} ${cy-r*.57} Q${cx} ${cy-r*.99} ${cx+r*.57} ${cy-r*.66}" fill="none" stroke="#ffd2b5" stroke-opacity=".6" stroke-linecap="round" stroke-width="${r*.035}"/>`}<g color="#15110e" fill="#15110e">${symbol}</g>`;
+
+/** Glyph for shortcuts on the pine tile. */
+function shortcut(glyph: string): string {
+  const paths: Record<string, string> = {
+    calendar: `<rect x="28" y="32" width="44" height="40" rx="7" fill="none" stroke="${PAPER}" stroke-width="6"/><path d="M28 46h44M40 25v12M60 25v12" stroke="${PAPER}" stroke-width="6" stroke-linecap="round"/>`,
+    bookmark: `<path d="M34 26h32v50l-16-11-16 11z" fill="${PAPER}"/>`,
+    suggest: `<path d="M50 28v44M28 50h44" stroke="${PAPER}" stroke-width="8" stroke-linecap="round"/>`,
+    bell: `<path d="M32 64V48a18 18 0 0 1 36 0v16l6 6H26z" fill="${PAPER}"/><path d="M44 74a6 6 0 0 0 12 0z" fill="${PAPER}"/>`,
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="${PINE}"/>${paths[glyph]}</svg>`;
 }
-function svg(size: number, radius: number, bg = "", glyph = "star", simple = false): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${defs}${bg ? `<rect width="100%" height="100%" fill="${bg}"/>` : ""}${mark(size/2,size/2,radius,glyph,simple)}</svg>`;
+
+/** Fonts as data URLs: a page set with setContent may not load files. */
+interface Page {
+  setViewportSize(size: { width: number; height: number }): Promise<void>;
+  setContent(html: string, opts?: { waitUntil?: "load" }): Promise<void>;
+  screenshot(opts: { path: string; omitBackground?: boolean; clip?: { x: number; y: number; width: number; height: number } }): Promise<unknown>;
+  evaluate<T>(fn: () => T): Promise<unknown>;
 }
-function run(args: string[]): void {
-  const p = Bun.spawnSync(args, { stdout: "pipe", stderr: "pipe" });
-  if (p.exitCode !== 0) throw new Error(`${args[0]}: ${p.stderr.toString()}`);
+interface Browser {
+  newPage(): Promise<Page>;
+  close(): Promise<void>;
 }
-function png(name: string, content: string, width: number, height = width): void {
-  const source = join(temp, "render.svg");
-  writeFileSync(source, content);
-  run(["magick", "-background", "none", "-density", "288", source, "-resize", `${width}x${height}!`, join(out, name)]);
+
+const fontUrl = (pkg: string, file: string) =>
+  `data:font/woff2;base64,${readFileSync(join(root, "node_modules/@fontsource-variable", pkg, "files", file)).toString("base64")}`;
+
+const og = `<!doctype html><html><head><style>
+@font-face{font-family:D;src:url("${fontUrl("familjen-grotesk", "familjen-grotesk-latin-wght-normal.woff2")}")}
+@font-face{font-family:T;src:url("${fontUrl("schibsted-grotesk", "schibsted-grotesk-latin-wght-normal.woff2")}")}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:linear-gradient(#e7e3d9,${PAPER} 70%)}
+svg.land{position:absolute;inset:auto 0 0;width:1200px;height:330px}
+.text{position:absolute;left:96px;top:110px;color:#1b2427}
+.kicker{font:700 24px T;letter-spacing:.12em;text-transform:uppercase;color:${PINE}}
+h1{margin:14px 0 0;font:700 108px/1 D;letter-spacing:-.03em}
+p{margin:22px 0 0;font:500 32px T;color:#4a5559}
+</style></head><body>
+<svg class="land" viewBox="0 0 1200 330" preserveAspectRatio="none">
+<circle cx="930" cy="90" r="64" fill="${SUN}"/>
+<path d="M0 170 C150 120 260 100 380 130 C500 160 590 90 720 80 C860 70 980 140 1200 110 V330 H0Z" fill="#c9d0cb"/>
+<path d="M0 220 C140 200 240 160 360 170 C480 180 560 220 690 210 C830 198 950 160 1200 190 V330 H0Z" fill="#9fb0a9"/>
+<path d="M0 270 C220 240 380 230 560 255 C740 280 900 250 1200 262 V330 H0Z" fill="#5f776f"/>
+</svg>
+<div class="text"><div class="kicker">LARP-Kalender</div><h1>Alle Termine.<br>Ein Kalender.</h1><p>Kommende LARP-Veranstaltungen mit Anmeldelinks</p></div>
+</body></html>`;
+
+// Playwright is not a dependency of the app: a global install works, or `bun add -d playwright`.
+const playwright = "playwright";
+const { chromium } = (await import(playwright)) as { chromium: { launch(): Promise<Browser> } };
+const browser = await chromium.launch();
+const page = await browser.newPage();
+
+async function png(name: string, svg: string, size: number): Promise<void> {
+  await page.setViewportSize({ width: size, height: size });
+  await page.setContent(`<html><body style="margin:0;background:transparent">${svg.replace(/width="\d+" height="\d+"/, `width="${size}" height="${size}"`)}</body></html>`);
+  await page.screenshot({ path: join(out, name), omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
 }
+
 try {
-  const master = svg(512, 225);
-  writeFileSync(join(out, "icon.svg"), master);
-  for (const size of [192,512]) png(`icon-${size}.png`, svg(size, size * 225 / 512), size);
-  png("icon-maskable-512.png", svg(512, 191, "#15110e"), 512);
-  png("apple-touch-icon.png", svg(180, 72, "#15110e"), 180);
-  for (const size of [16,32,48]) png(size === 48 ? "favicon-48.tmp.png" : `favicon-${size}.png`, svg(size, size*.46, "", "star", true), size);
-  run(["magick", join(out,"favicon-16.png"), join(out,"favicon-32.png"), join(out,"favicon-48.tmp.png"), join(out,"favicon.ico")]);
-  rmSync(join(out,"favicon-48.tmp.png"));
-  png("badge-96.png", `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><path fill-rule="evenodd" d="${outline(48, 48, 42)} ${star(48, 48, 30, 8)}" fill="white"/></svg>`, 96);
-  for (const glyph of ["calendar", "bookmark", "suggest", "bell"]) png(`shortcut-${glyph}.png`, svg(96, 43, "", glyph), 96);
-  const og = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">${defs}<rect width="1200" height="630" fill="#15110e"/><path d="M0 510 Q300 400 600 540 T1200 465 V630 H0Z" fill="#1f1915"/><path d="M85 80 H1115 M85 550 H1115" stroke="#f0b84a" stroke-opacity=".35" stroke-width="2"/>${mark(245,310,145)}</svg>`;
-  png("og-image.png", og, 1200, 630);
-  const display = join(root, "node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2");
-  const inter = join(root, "node_modules/@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2");
-  run(["magick", join(out,"og-image.png"), "-font", display, "-fill", "#f3ebe0", "-pointsize", "72", "-annotate", "+450+295", "LARP-Kalender", "-font", inter, "-fill", "#f0b84a", "-pointsize", "27", "-annotate", "+453+352", "Kommende LARP-Veranstaltungen mit Anmeldelinks", join(out,"og-image.png")]);
-  console.log("Icons written to", out);
-} finally { rmSync(temp, { recursive: true, force: true }); }
+  writeFileSync(join(out, "icon.svg"), icon(512));
+  await png("icon-192.png", icon(192), 192);
+  await png("icon-512.png", icon(512), 512);
+  // Maskable and Apple: full bleed, the platform rounds the corners.
+  await png("icon-maskable-512.png", icon(512, { radius: 0 }), 512);
+  await png("apple-touch-icon.png", icon(180, { radius: 0 }), 180);
+  for (const size of [16, 32, 48]) await png(`favicon-${size}.png`, icon(size, { simple: true }), size);
+  // Monochrome badge for Android notifications: the sun over one ridge.
+  await png(
+    "badge-96.png",
+    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 100 100"><circle cx="66" cy="32" r="13" fill="#fff"/><path d="M4 80 C18 62 30 52 42 58 C54 64 62 46 74 44 C84 42 92 54 96 60 V84 H4Z" fill="#fff"/></svg>`,
+    96,
+  );
+  for (const glyph of ["calendar", "bookmark", "suggest", "bell"]) await png(`shortcut-${glyph}.png`, shortcut(glyph), 96);
+
+  await page.setViewportSize({ width: 1200, height: 630 });
+  await page.setContent(og, { waitUntil: "load" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: join(out, "og-image.png") });
+} finally {
+  await browser.close();
+}
+
+const magick = Bun.which("magick") ?? Bun.which("convert");
+if (!magick) throw new Error("ImageMagick is needed to pack favicon.ico");
+const ico = Bun.spawnSync([magick, ...[16, 32, 48].map((s) => join(out, `favicon-${s}.png`)), join(out, "favicon.ico")]);
+if (ico.exitCode !== 0) throw new Error(ico.stderr.toString());
+rmSync(join(out, "favicon-48.png"));
+console.log("Icons written to", out);

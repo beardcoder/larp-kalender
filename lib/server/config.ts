@@ -5,7 +5,6 @@ export interface Config {
   port: number;
   /** Directory holding the SQLite database. */
   dataDir: string;
-  /** Directory with the built frontend (dist/public). */
   /** Public base URL without trailing slash, e.g. https://larp.letsbenow.de. Derived from the request if empty. */
   publicUrl: string;
   /** Bootstrap admin, created on startup when no user exists yet. */

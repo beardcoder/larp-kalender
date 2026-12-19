@@ -20,8 +20,7 @@ export class RateLimiter {
   }
 }
 
-const holder = globalThis as unknown as { __larpLimits?: Record<string, RateLimiter> };
-holder.__larpLimits ??= {
+export const limits = {
   login: new RateLimiter(10, 15 * 60_000),
   signup: new RateLimiter(5, 60 * 60_000),
   suggest: new RateLimiter(5, 60 * 60_000),
@@ -30,4 +29,3 @@ holder.__larpLimits ??= {
   pushTest: new RateLimiter(5, 60 * 60_000),
   places: new RateLimiter(60, 60 * 60_000),
 };
-export const limits = holder.__larpLimits;
