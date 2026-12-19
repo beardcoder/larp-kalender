@@ -154,13 +154,15 @@ html.has-viewport-strip {
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  padding-top: var(--bar-h);
   padding-bottom: calc(var(--tab-h) + 24px);
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+/* The room below the bar belongs to the content, not the scroller: Safari measures sticky offsets from inside a
+   scroller's padding, Chrome and Firefox from its edge, so with padding there the section heads stuck too low. */
 .content {
   min-height: 100%;
+  padding-top: var(--bar-h);
   padding-inline: var(--inset);
 }
 .sentinel {
@@ -1587,7 +1589,7 @@ html.has-viewport-strip {
    ========================================================================================================= */
 
 /* Narrow: the picture runs under the translucent bar, edge to edge. */
-.detail .scroller {
+.detail .content {
   padding-top: 0;
 }
 .screen-inner:has(> .screen-footer) .scroller {
@@ -1623,7 +1625,7 @@ html.has-viewport-strip {
 
 /* Wide: the picture is a card in the column, below the bar. */
 @container screen (min-width: 640px) {
-  .detail .scroller {
+  .detail .content {
     padding-top: var(--bar-h);
   }
   .hero {
