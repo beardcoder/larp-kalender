@@ -113,8 +113,13 @@ bun run build && bun run start
 Users on the command line: `PASSWORD=… bun scripts/user.ts create <email> <name> [admin|editor|member]` and
 `PASSWORD=… bun scripts/user.ts password <email>`.
 
-Icons (favicons, app/maskable/Apple icons, notification badge, shortcut icons, `og-image.png`) are generated
-with `bun scripts/make-icons.ts` (renders with Playwright's Chromium, packs `favicon.ico` with ImageMagick).
+Icons (favicons, app/maskable/Apple icons, notification badge, shortcut icons, `og-image.png`) and the iPhone launch
+images (sizes in `lib/shared/launch.ts`) are generated with `bun scripts/make-icons.ts` (renders with Playwright's
+Chromium, packs `favicon.ico` with ImageMagick). `bun scripts/make-screenshots.ts <url>` takes the pictures of the
+install dialog from a running app.
+
+iOS reads the status bar style, the launch images and the icon only when the app is added to the Home Screen; an
+existing icon has to be removed and added again to pick up changes to them.
 
 ## Deployment
 

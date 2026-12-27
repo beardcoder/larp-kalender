@@ -108,6 +108,16 @@ app.get("/manifest.webmanifest", (c) =>
       background_color: THEME_COLORS.light,
       theme_color: THEME_COLORS.light,
       categories: ["entertainment", "lifestyle", "events"],
+      // A shortcut or a link opened from outside goes to the running app (ui/main.tsx) instead of loading it again.
+      launch_handler: { client_mode: ["focus-existing", "auto"] },
+      // "Teilen" in other apps offers the calendar: the shared page fills the form for suggestions.
+      share_target: { action: "/vorschlagen", method: "GET", params: { title: "title", text: "text", url: "url" } },
+      screenshots: [
+        { src: "/icons/screens/termine.png", sizes: "786x1704", type: "image/png", form_factor: "narrow", label: "Alle Termine auf einen Blick" },
+        { src: "/icons/screens/termin.png", sizes: "786x1704", type: "image/png", form_factor: "narrow", label: "Ein Termin mit Anmeldung und Fristen" },
+        { src: "/icons/screens/kalender.png", sizes: "786x1704", type: "image/png", form_factor: "narrow", label: "Der Monat im Kalender" },
+        { src: "/icons/screens/desktop.png", sizes: "1440x900", type: "image/png", form_factor: "wide", label: "Liste und Termin nebeneinander" },
+      ],
       icons: [
         { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
         { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

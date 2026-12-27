@@ -9,6 +9,7 @@ import { jsxRenderer, useRequestContext } from "hono/jsx-renderer";
 import { getApp } from "../../lib/server/app.ts";
 import { toPublicEvent } from "../../lib/server/events.ts";
 import { formatDateRange } from "../../lib/shared/format.ts";
+import { LAUNCH_SCREENS, launchFile, launchMedia } from "../../lib/shared/launch.ts";
 import { THEME_COLORS } from "../../lib/shared/theme.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { App } from "../../ui/App.tsx";
@@ -51,6 +52,7 @@ appPages.use(
     const title = head.title ? `${head.title} – LARP-Kalender` : "LARP-Kalender";
     const description = head.description ?? DESCRIPTION;
     const indexing = getApp().cfg.allowIndexing;
+    const iPhone = /iPhone/.test(useRequestContext().req.header("user-agent") ?? "");
     return (
       <html lang="de">
         <head>
@@ -64,7 +66,10 @@ appPages.use(
           <meta name="apple-mobile-web-app-capable" content="yes" />
           <meta name="mobile-web-app-capable" content="yes" />
           <meta name="apple-mobile-web-app-title" content="LARP-Kalender" />
+          {/* Not "black-translucent": iOS then blurs the navigation bar for good (see .top-edge in app.css). */}
           <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+          {/* No links made up by the browser out of dates, prices and addresses. */}
+          <meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />
           <meta property="og:type" content="website" />
           <meta property="og:site_name" content="LARP-Kalender" />
           <meta property="og:title" content={head.title ?? "LARP-Kalender"} />
@@ -76,6 +81,13 @@ appPages.use(
           <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
           <link rel="icon" href="/icons/favicon.ico" sizes="any" />
           <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+          {iPhone
+            ? LAUNCH_SCREENS.flatMap((s) =>
+                (["light", "dark"] as const).map((scheme) => (
+                  <link rel="apple-touch-startup-image" media={launchMedia(s, scheme)} href={`/icons/launch/${launchFile(s, scheme)}`} />
+                )),
+              )
+            : null}
           <link rel="alternate" type="application/rss+xml" title="Neue Veranstaltungen" href="/feed.xml" />
           <link rel="alternate" type="text/calendar" title="LARP-Kalender" href="/kalender.ics" />
           {files.preload.map((href) => (
@@ -86,6 +98,7 @@ appPages.use(
           <script type="module" src={files.files["main.js"]} />
         </head>
         <body>
+          <div class="top-edge" aria-hidden="true" />
           <div id="app">{children}</div>
           {boot ? <script type="application/json" id="boot">{raw(scriptJson(boot))}</script> : null}
         </body>

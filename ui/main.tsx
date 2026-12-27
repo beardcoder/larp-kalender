@@ -66,3 +66,18 @@ if ("serviceWorker" in navigator) {
     } else if (msg?.type === "navigate" && msg.url?.startsWith("/")) navigate(msg.url);
   });
 }
+
+/* ---------- launches: shortcuts and shared links reach the running app ---------- */
+
+interface LaunchQueue {
+  setConsumer(consumer: (params: { targetURL?: string }) => void): void;
+}
+
+const startedAt = performance.now();
+(window as Window & { launchQueue?: LaunchQueue }).launchQueue?.setConsumer(({ targetURL }) => {
+  // The launch that opened this page arrives here as well.
+  if (!targetURL || performance.now() - startedAt < 1500) return;
+  const url = new URL(targetURL);
+  // The app's icon only brings the app back, on the screen it was left on.
+  if (url.origin === location.origin && !url.searchParams.has("source")) navigate(url.pathname + url.search);
+});

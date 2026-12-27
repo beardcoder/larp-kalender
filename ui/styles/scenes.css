@@ -1,10 +1,10 @@
 /*
  * Colour worlds of the pictures (ui/components/Scene.tsx). A picture is printed matter: it keeps its colours in the
- * dark scheme. --on is the colour of text set over its sky, --bar stands for the world on plain ground (calendar).
+ * dark scheme. --on is the colour of text set over its sky, --stripe stands for the world on plain ground (calendar).
  */
 
 .world-winter {
-  --bar: #3f87ad;
+  --stripe: #3f87ad;
   --sky: #bcdbe9;
   --sky-low: #eaf4f7;
   --orb: #f7c767;
@@ -17,7 +17,7 @@
   --on: #0f3144;
 }
 .world-spring {
-  --bar: #3f9a72;
+  --stripe: #3f9a72;
   --sky: #c4e4d8;
   --sky-low: #f2f6df;
   --orb: #f3917b;
@@ -30,7 +30,7 @@
   --on: #0f3a30;
 }
 .world-summer {
-  --bar: #c98a10;
+  --stripe: #c98a10;
   --sky: #f8d568;
   --sky-low: #fcecb6;
   --orb: #ec5f3e;
@@ -43,7 +43,7 @@
   --on: #3b2c05;
 }
 .world-autumn {
-  --bar: #c8562a;
+  --stripe: #c8562a;
   --sky: #f4c08e;
   --sky-low: #fbe4c6;
   --orb: #dc4a2d;
@@ -106,7 +106,7 @@
 }
 
 .world-night {
-  --bar: #6a5acd;
+  --stripe: #6a5acd;
   --sky: #23255a;
   --sky-low: #5a4687;
   --orb: #e84c3d;
@@ -119,7 +119,7 @@
   --on: #fff;
 }
 .world-mist {
-  --bar: #5b8184;
+  --stripe: #5b8184;
   --sky: #3f6166;
   --sky-low: #a3bbb3;
   --orb: #eef2dc;
@@ -132,7 +132,7 @@
   --on: #fff;
 }
 .world-falun {
-  --bar: #b5392a;
+  --stripe: #b5392a;
   --sky: #f3d596;
   --sky-low: #fbedcb;
   --orb: #e79a35;
@@ -146,7 +146,7 @@
   --on: #4a1a11;
 }
 .world-space {
-  --bar: #2f6fb0;
+  --stripe: #2f6fb0;
   --sky: #101d3c;
   --sky-low: #2f5f86;
   --orb: #f28d5e;
@@ -159,7 +159,7 @@
   --on: #fff;
 }
 .world-rust {
-  --bar: #a8492a;
+  --stripe: #a8492a;
   --sky: #e58a4e;
   --sky-low: #f7c283;
   --orb: #fdeac4;
@@ -172,7 +172,7 @@
   --on: #2b120b;
 }
 .world-mesa {
-  --bar: #c9663f;
+  --stripe: #c9663f;
   --sky: #f5b386;
   --sky-low: #fde2ba;
   --orb: #fff4d8;
@@ -185,7 +185,7 @@
   --on: #4a1711;
 }
 .world-brass {
-  --bar: #96713a;
+  --stripe: #96713a;
   --sky: #dfc596;
   --sky-low: #f3e6c6;
   --orb: #c4752a;
@@ -198,7 +198,7 @@
   --on: #33220f;
 }
 .world-sea {
-  --bar: #1f8b9c;
+  --stripe: #1f8b9c;
   --sky: #a3d9df;
   --sky-low: #e8f4ea;
   --orb: #f4b545;

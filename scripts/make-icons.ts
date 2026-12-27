@@ -1,17 +1,19 @@
 /**
  * Generates the PWA artwork in public/icons: a fjell under a low sun on spruce, and a social image
- * with a scene of the app. Rendered in Chromium (Playwright) so that image uses the app's fonts; ImageMagick packs favicon.ico.
+ * with a scene of the app, and the launch images for iPhones. Rendered in Chromium (Playwright) so that image uses the app's fonts; ImageMagick packs favicon.ico.
  *
  *   bun scripts/make-icons.ts
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { LAUNCH_SCREENS, launchFile, type Scheme } from "../lib/shared/launch.ts";
+import { THEME_COLORS } from "../lib/shared/theme.ts";
 import { Scene, SceneSprite } from "../ui/components/Scene.tsx";
 
 const root = join(import.meta.dir, "..");
 const out = join(root, "public/icons");
-mkdirSync(out, { recursive: true });
+mkdirSync(join(out, "launch"), { recursive: true });
 
 const PINE = "#0f6653";
 const PINE_DARK = "#0a4439";
@@ -110,6 +112,15 @@ try {
     96,
   );
   for (const glyph of ["calendar", "bookmark", "suggest", "bell"]) await png(`shortcut-${glyph}.png`, shortcut(glyph), 96);
+
+  // Launch images: the app's ground with the mark, so the app appears on it without a flash.
+  for (const s of LAUNCH_SCREENS)
+    for (const scheme of ["light", "dark"] satisfies Scheme[]) {
+      const [width, height, size] = [s.width * s.ratio, s.height * s.ratio, 104 * s.ratio];
+      await page.setViewportSize({ width, height });
+      await page.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:${THEME_COLORS[scheme]}">${icon(size)}</body>`);
+      await page.screenshot({ path: join(out, "launch", launchFile(s, scheme)) });
+    }
 
   await page.setViewportSize({ width: 1200, height: 630 });
   await page.setContent(og, { waitUntil: "load" });

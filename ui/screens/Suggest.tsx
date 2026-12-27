@@ -7,7 +7,17 @@ import { Screen } from "../components/Screen.tsx";
 import { ApiError, suggestEvent } from "../lib/data.ts";
 import { haptic } from "../lib/haptics.ts";
 
-export function SuggestScreen() {
+/** What another app shared (share_target of the manifest). Android often puts the link into the text. */
+export function sharedFields(url: string): { title?: string; websiteUrl?: string } {
+  const q = new URL(url, "http://app").searchParams;
+  const text = q.get("text") ?? "";
+  const link = (q.get("url") || /https?:\/\/\S+/.exec(text)?.[0]) ?? "";
+  const title = (q.get("title") || text.replace(/https?:\/\/\S+/g, "")).replace(/\s+/g, " ").trim().slice(0, 200);
+  return { title: title || undefined, websiteUrl: /^https?:\/\//.test(link) ? link : undefined };
+}
+
+export function SuggestScreen({ url }: { url: string }) {
+  const shared = sharedFields(url);
   const state = signal<"form" | "busy" | "sent">("form");
   const error = signal<string | null>(null);
 
@@ -53,7 +63,7 @@ export function SuggestScreen() {
         <div class="form-group">
           <label class="field">
             <span>Name *</span>
-            <input name="title" required minlength={3} maxlength={200} autocomplete="off" placeholder="Name der Veranstaltung" />
+            <input name="title" required minlength={3} maxlength={200} autocomplete="off" placeholder="Name der Veranstaltung" value={shared.title} />
           </label>
           <label class="field">
             <span>Erster Tag *</span>
@@ -71,7 +81,7 @@ export function SuggestScreen() {
           </label>
           <label class="field">
             <span>Website</span>
-            <input name="websiteUrl" type="url" placeholder="https://" inputmode="url" />
+            <input name="websiteUrl" type="url" placeholder="https://" inputmode="url" value={shared.websiteUrl} />
           </label>
         </div>
         <div class="form-group">

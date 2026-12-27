@@ -64,6 +64,30 @@ describe("app pages", () => {
     expect((await request("/api/gibt-es-nicht")).status).toBe(404);
   });
 
+  test("the strip that keeps iOS from blurring the bar is in the HTML, before the app", async () => {
+    const html = await (await request("/")).text();
+    const strip = html.indexOf('class="top-edge"');
+    expect(strip).toBeGreaterThan(0);
+    expect(strip).toBeLessThan(html.indexOf('id="app"'));
+  });
+
+  test("iPhones get launch images, and every file the page and the manifest name exists", async () => {
+    const iPhone = { headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)" } };
+    const launch = [...(await (await request("/", iPhone)).text()).matchAll(/rel="apple-touch-startup-image"[^>]* href="([^"]+)"/g)].map((m) => m[1]!);
+    expect(launch.length).toBeGreaterThan(0);
+    expect(await (await request("/")).text()).not.toContain("apple-touch-startup-image");
+    const manifest = (await (await request("/manifest.webmanifest")).json()) as Record<"icons" | "screenshots", { src: string }[]>;
+    for (const src of [...launch, ...manifest.icons.map((i) => i.src), ...manifest.screenshots.map((i) => i.src)])
+      expect((await request(src)).status, src).toBe(200);
+  });
+
+  test("a page shared from another app fills the form for suggestions", async () => {
+    const html = await (await request(`/vorschlagen?${new URLSearchParams({ title: 'Burg "Fels" <1>', text: "Schau mal https://example.org/burg" })}`)).text();
+    expect(html).toContain('value="Burg &quot;Fels&quot; &lt;1&gt;"');
+    expect(html).toContain('value="https://example.org/burg"');
+    expect(await (await request("/vorschlagen?url=javascript:alert(1)")).text()).not.toContain('value="javascript');
+  });
+
   test("health reports the version", async () => {
     const body = await (await request("/health")).json();
     expect(body.ok).toBe(true);

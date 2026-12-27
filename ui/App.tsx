@@ -56,7 +56,7 @@ function RouteScreen({ route }: { route: Route }) {
     case "notifications":
       return <NotificationsScreen />;
     case "suggest":
-      return <SuggestScreen />;
+      return <SuggestScreen url={route.url} />;
     case "account":
       return <AccountScreen />;
     case "subscribe":

@@ -30,7 +30,6 @@
   --foot-h: calc(68px + max(10px, var(--safe-bar)));
 
   --glass: color-mix(in oklab, var(--bg) 93%, transparent);
-  --glass-strong: color-mix(in oklab, var(--bg) 94%, transparent);
   --glass-surface: color-mix(in oklab, var(--surface) 84%, transparent);
   --blur: saturate(1.6) blur(20px);
 }
@@ -51,6 +50,39 @@ body {
 }
 html.has-viewport-strip {
   --safe-bar: 0px;
+}
+
+/*
+ * iOS 26 and later blur whatever a Home Screen app shows below the status bar, the navigation bar included. WebKit
+ * leaves that out while two things hold: a fixed, opaque box spans the top edge, and the status bar is an inset of
+ * the web view.
+ * - The box is .top-edge. It is part of the page itself, outside the app: WebKit only looks for it until the first
+ *   touch. It has to be more than 10px tall to count.
+ * - The inset is missing for icons added while the page asked for a translucent status bar (until November 2026);
+ *   iOS keeps that choice for as long as the icon lives, and it shows as a safe area at the top. There the blur
+ *   stays, about 36px deep, so the bar moves its content below it.
+ * animation-timeline stands for Safari 26, the first version with the blur.
+ */
+.top-edge {
+  display: none;
+}
+@supports (-webkit-touch-callout: none) {
+  .top-edge {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 90;
+    height: calc(11px - min(11px, env(safe-area-inset-top, 0px)));
+    background: var(--bg);
+    pointer-events: none;
+  }
+}
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) and (animation-timeline: scroll()) {
+    :root {
+      --safe-top: calc(env(safe-area-inset-top, 0px) + min(22px, env(safe-area-inset-top, 0px)));
+    }
+  }
 }
 #app {
   height: 100%;
@@ -190,9 +222,7 @@ html.has-viewport-strip {
     box-shadow 0.25s;
 }
 .navbar.is-shaded {
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
+  background: var(--bg);
   box-shadow: 0 1px 0 var(--line);
 }
 .navbar-side {
@@ -263,6 +293,7 @@ html.has-viewport-strip {
   height: 40px;
   border-radius: 50%;
   color: var(--ink);
+  text-decoration: none;
 }
 .avatar {
   display: inline-grid;
@@ -689,9 +720,7 @@ html.has-viewport-strip {
   gap: 8px;
   margin-inline: calc(-1 * var(--inset));
   padding: 20px var(--inset) 10px;
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: var(--bg);
 }
 .month-name {
   font-family: var(--font-display);
@@ -1667,7 +1696,7 @@ html.has-viewport-strip {
   height: 5px;
 }
 .cal-bar.is-on {
-  background: var(--bar);
+  background: var(--stripe);
 }
 .cal-bar.is-on:not(.is-end) {
   margin-right: -1px; /* no seam between two days */
@@ -1723,7 +1752,7 @@ html.has-viewport-strip {
   width: 14px;
   height: 5px;
   border-radius: 3px;
-  background: var(--bar);
+  background: var(--stripe);
 }
 
 /* =========================================================================================================
@@ -2101,9 +2130,7 @@ html.has-viewport-strip {
   align-items: center;
   margin-inline: calc(-1 * var(--inset));
   padding-right: var(--inset);
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: var(--bg);
 }
 .notice-group-head .month-head {
   position: static;
