@@ -5,9 +5,10 @@ import { formatDate } from "../../lib/shared/format.ts";
 import { EmptyState } from "../components/event-bits.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { Screen } from "../components/Screen.tsx";
+import { StampArt, worldOf } from "../components/Scene.tsx";
 import { toast } from "../components/Toasts.tsx";
 import { Segmented } from "../components/ui.tsx";
-import { refresh } from "../lib/data.ts";
+import { refresh, useData } from "../lib/data.ts";
 import { useMount } from "../lib/dom.ts";
 import { swipeRow } from "../lib/gestures.ts";
 import { $unread, dismiss, markSeen, useNotices, type Notice } from "../lib/notices.ts";
@@ -16,7 +17,7 @@ import { isBrowser } from "../lib/store.ts";
 
 const rtf = new Intl.RelativeTimeFormat("de", { numeric: "auto" });
 
-/** "gerade eben", "vor 3 Stunden", "gestern", "12. Oktober 2026" */
+/** "gerade eben", "vor 3 Stunden", "gestern", "12. Oktober" (with the year if it is another one) */
 export function relativeTime(iso: string, now = Date.now()): string {
   const t = iso.length === 10 ? new Date(`${iso}T09:00:00`).getTime() : Date.parse(iso);
   const minutes = Math.round((now - t) / 60_000);
@@ -26,7 +27,8 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (hours < 24 && new Date(t).toDateString() === new Date(now).toDateString()) return rtf.format(-hours, "hour");
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86_400_000);
   if (days < 7) return rtf.format(-days, "day");
-  return formatDate(new Date(t).toLocaleDateString("sv-SE"));
+  const date = formatDate(new Date(t).toLocaleDateString("sv-SE"));
+  return new Date(t).getFullYear() === new Date(now).getFullYear() ? date.replace(/ \d{4}$/, "") : date;
 }
 
 function groupLabel(iso: string): string {
@@ -48,6 +50,7 @@ function remove(ids: string[], what = "Entfernt"): void {
 function NoticeRow({ n, unread }: { n: Notice; unread: boolean }) {
   const { icon, tone } = iconFor(n);
   const kicker = n.kind === "new" ? "Neu im Kalender" : n.kind === "change" ? (n.favorite ? "Merkliste · Änderung" : "Änderung") : null;
+  const event = useData().events.find((e) => e.slug === n.slug);
   const id = n.id;
   const mount = useMount<HTMLLIElement>((li) => swipeRow(li.querySelector<HTMLElement>(".notice")!, li, { removes: true, onAction: () => remove([id]) }));
   return (
@@ -57,16 +60,22 @@ function NoticeRow({ n, unread }: { n: Notice; unread: boolean }) {
         <span>Entfernen</span>
       </div>
       <a class={`notice${unread ? " is-unread" : ""}`} href={`/termin/${encodeURIComponent(n.slug)}`}>
-        <span class={`notice-icon tone-${tone}`} aria-hidden="true">
-          <Icon name={icon} size={18} />
+        <span class={`notice-icon tone-${tone}${event ? " has-picture" : ""}`} aria-hidden="true">
+          {event ? <StampArt {...worldOf(event)} /> : null}
+          <span class="notice-sign">
+            <Icon name={icon} size={event ? 13 : 18} />
+          </span>
         </span>
         <span class="notice-body">
-          {kicker ? <span class="notice-kicker">{kicker}</span> : null}
+          {kicker ? (
+            <span class="notice-kicker">
+              {kicker} · <time datetime={n.at}>{relativeTime(n.at)}</time>
+            </span>
+          ) : null}
           <span class="notice-title">{n.title}</span>
           <span class="notice-text">{n.text}</span>
         </span>
         <span class="notice-meta">
-          {n.kind === "reminder" ? null : <time datetime={n.at}>{relativeTime(n.at)}</time>}
           {unread ? <span class="notice-dot" aria-label="Ungelesen" /> : null}
           {n.favorite && n.kind !== "reminder" ? <Icon name="bookmarkFill" size={14} class="notice-fav" /> : null}
         </span>

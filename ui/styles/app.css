@@ -29,9 +29,7 @@
   --tab-h: calc(var(--tab) + var(--safe-bar));
   --foot-h: calc(68px + max(10px, var(--safe-bar)));
 
-  --glass: color-mix(in oklab, var(--bg) 93%, transparent);
   --glass-surface: color-mix(in oklab, var(--surface) 84%, transparent);
-  --blur: saturate(1.6) blur(20px);
 }
 
 html,
@@ -347,9 +345,7 @@ html.has-viewport-strip {
   justify-content: center;
   height: var(--tab-h);
   padding: 0 var(--safe-right) var(--safe-bar) var(--safe-left);
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
+  background: var(--bg);
   box-shadow: 0 -1px 0 var(--line);
   transition: transform 0.38s var(--ease);
 }
@@ -462,11 +458,11 @@ html.has-viewport-strip {
    ========================================================================================================= */
 
 .large-head {
-  padding: 2px 0 20px;
+  padding: 0 0 16px;
 }
 .large-title {
   font-family: var(--font-display);
-  font-size: 40px;
+  font-size: 34px;
   line-height: 1;
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -475,6 +471,36 @@ html.has-viewport-strip {
 .large-year {
   color: var(--ink-3);
   font-weight: 500;
+}
+/* Tab roots: the title stands in the row of the bar's buttons, so no row is spent on the buttons alone. */
+.is-inline .content {
+  padding-top: var(--safe-top);
+}
+.is-inline .large-head {
+  padding-bottom: 14px;
+}
+.is-inline .large-title {
+  display: flex;
+  align-items: center;
+  height: var(--bar);
+}
+.is-inline .lead {
+  margin-top: -4px;
+}
+/* The small title takes the place of the large one. */
+.is-inline .navbar-title {
+  left: var(--inset);
+  max-width: calc(100% - 200px);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  transform: translateY(8px);
+}
+.is-inline .navbar.is-scrolled .navbar-title {
+  transform: none;
+}
+.is-inline .ptr {
+  top: calc(var(--safe-top) + 14px);
 }
 .lead {
   margin-top: 8px;
@@ -871,13 +897,25 @@ html.has-viewport-strip {
   font-weight: 700;
   transform: translateY(-2px);
 }
+/* One line; an item that does not fit wraps out of sight as a whole. */
 .event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.45em;
   margin-top: 3px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--ink-3);
   font-size: 14px;
+  line-height: 1.45;
+}
+.event-meta span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.event-meta span + span::before {
+  content: " · ";
 }
 .event-status {
   margin-top: 6px;
@@ -901,15 +939,41 @@ html.has-viewport-strip {
   text-decoration-color: var(--lingon);
 }
 
+/* A poster: the ground of the picture carries on as the paper for the text. */
+.poster {
+  --ground: var(--near);
+  background: var(--ground);
+  color: var(--on-ground);
+}
+.poster.is-afloat {
+  --ground: var(--water, var(--near));
+}
+.poster .status,
+.poster .kicker,
+.poster .event-meta {
+  color: color-mix(in srgb, var(--on-ground) 88%, var(--ground));
+}
+.poster .tag {
+  background: color-mix(in srgb, var(--on-ground) 13%, transparent);
+  color: inherit;
+}
+
 /* the next event, large */
 .event-row.is-lead {
   grid-template-columns: minmax(0, 1fr);
 }
+.event-row.is-lead:active,
+.event-row.is-lead.is-pressing {
+  background: color-mix(in srgb, var(--on-ground) 8%, var(--ground));
+}
 .is-lead .cover {
-  height: 186px;
+  height: 190px;
 }
 .is-lead .event-main {
-  padding: 16px 18px 18px;
+  position: relative;
+  align-self: start;
+  margin-top: -10px;
+  padding: 0 18px 18px;
 }
 .is-lead .event-title {
   font-family: var(--font-display);
@@ -926,24 +990,23 @@ html.has-viewport-strip {
   font-size: 14.5px;
 }
 .is-lead .event-fav {
-  top: 182px;
+  top: auto;
   right: 18px;
+  bottom: 18px;
+  color: inherit;
+}
+.is-fav .is-lead .event-title {
+  padding-right: 0;
 }
 @container screen (min-width: 640px) {
-  .event-row.is-lead {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  }
   .is-lead .cover {
-    height: 232px;
+    height: 280px;
   }
   .is-lead .event-main {
-    padding: 20px 24px;
+    padding: 0 26px 24px;
   }
   .is-lead .event-title {
-    font-size: 30px;
-  }
-  .is-lead .event-fav {
-    top: -4px;
+    font-size: 32px;
   }
 }
 
@@ -998,6 +1061,12 @@ html.has-viewport-strip {
   inset: 0;
   z-index: 1;
   background: linear-gradient(150deg, rgb(9 20 27 / 0.62), rgb(9 20 27 / 0) 55%);
+}
+/* A photo has no ground to write on. */
+.cover.has-image + .event-main,
+.cover.has-image + .poster-text {
+  margin-top: 0;
+  padding-top: 16px;
 }
 .cover.has-image > .date,
 .cover.has-image > .cover-when {
@@ -1590,9 +1659,16 @@ html.has-viewport-strip {
    Calendar
    ========================================================================================================= */
 
-/* the month's picture with its name in the sky, like the sheet of a wall calendar */
+/* The month's picture with its name in the sky, like the sheet of a wall calendar. It reaches up to the top, the
+   buttons of the bar lie on it until the name scrolled away. */
+.cal-screen {
+  --picture: 178px;
+}
+.cal-screen .content {
+  padding-top: calc(var(--safe-top) + 12px);
+}
 .cal-picture {
-  height: 192px;
+  height: var(--picture);
   overflow: hidden;
   border-radius: var(--radius-lg);
 }
@@ -1601,22 +1677,35 @@ html.has-viewport-strip {
 }
 .cal-screen .large-head {
   position: relative;
-  height: 192px;
-  margin-top: -192px;
-  padding: 18px 20px;
+  height: var(--picture);
+  margin-top: calc(-1 * var(--picture));
+  padding: 14px 18px;
   color: var(--on);
 }
 .cal-screen .large-title {
-  font-size: 36px;
+  display: block;
+  height: auto;
+  font-size: clamp(24px, 8.4cqw, 40px);
 }
-.cal-screen .large-year,
-.cal-screen .lead {
+.cal-screen .large-year {
+  display: block;
+  margin-top: 4px;
+  color: inherit;
+  font-size: 0.56em;
+  letter-spacing: -0.02em;
+}
+.cal-screen .navbar-end {
+  transition: transform 0.3s var(--ease);
+}
+.cal-screen .navbar:not(.is-shaded) .navbar-end {
+  color: var(--on);
+  transform: translate(-10px, 14px);
+}
+.cal-screen .navbar:not(.is-shaded) :is(.pill-btn, .icon-btn) {
   color: inherit;
 }
-.cal-screen .lead {
-  margin-top: 4px;
-  font-size: 14px;
-  font-weight: 600;
+.cal-screen .navbar:not(.is-shaded) .pill-btn {
+  background: color-mix(in srgb, var(--on) 14%, transparent);
 }
 .cal {
   margin-top: 12px;
@@ -1667,8 +1756,8 @@ html.has-viewport-strip {
   color: var(--ink-3);
   opacity: 0.6;
 }
-.cal-day.is-out .cal-bars {
-  opacity: 0.4;
+.cal-day.is-out .cal-bar.is-on {
+  background: color-mix(in srgb, var(--stripe) 38%, var(--surface));
 }
 .cal-day.has-events .cal-num {
   font-weight: 700;
@@ -1718,13 +1807,11 @@ html.has-viewport-strip {
   }
 }
 @container screen (min-width: 640px) {
-  .cal-picture,
-  .cal-screen .large-head {
-    height: 290px;
+  .cal-screen {
+    --picture: 290px;
   }
   .cal-screen .large-head {
-    margin-top: -290px;
-    padding: 24px 28px;
+    padding: 20px 26px;
   }
   .cal-day {
     min-height: 68px;
@@ -1765,14 +1852,28 @@ html.has-viewport-strip {
   padding-bottom: calc(var(--foot-h) + 24px);
 }
 .hero {
-  height: 236px;
-  margin-top: 4px;
+  margin: 4px 0 14px;
+  overflow: hidden;
   border-radius: var(--radius-lg);
+}
+.hero .cover {
+  height: 206px;
+}
+.poster-text {
+  position: relative;
+  margin-top: -12px;
+  padding: 0 18px 20px;
 }
 @container screen (min-width: 640px) {
   .hero {
-    height: 330px;
+    margin-bottom: 18px;
     border-radius: 30px;
+  }
+  .hero .cover {
+    height: 320px;
+  }
+  .poster-text {
+    padding: 0 28px 28px;
   }
   .hero .date {
     top: 24px;
@@ -1791,19 +1892,16 @@ html.has-viewport-strip {
   }
 }
 
-.detail-head {
-  padding: 22px 0 18px;
-}
 .kicker {
   color: var(--ink-3);
   font-size: 15px;
   font-weight: 600;
 }
 .detail-title {
-  margin-top: 6px;
+  margin-top: 5px;
   font-family: var(--font-display);
-  font-size: 34px;
-  line-height: 1.03;
+  font-size: 32px;
+  line-height: 1.04;
   font-weight: 700;
   letter-spacing: -0.035em;
   text-wrap: balance;
@@ -1816,7 +1914,6 @@ html.has-viewport-strip {
 }
 .is-cancelled .detail-title {
   text-decoration: line-through;
-  text-decoration-color: var(--lingon);
   text-decoration-thickness: 2px;
 }
 .tags {
@@ -1960,9 +2057,7 @@ html.has-viewport-strip {
   inset: auto 0 0;
   z-index: 10;
   padding: 10px var(--inset) max(10px, var(--safe-bar));
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
+  background: var(--bg);
   box-shadow: 0 -1px 0 var(--line);
   animation: rise 0.45s var(--ease) both;
 }
@@ -2020,9 +2115,9 @@ html.has-viewport-strip {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  gap: 12px;
-  padding: 14px 16px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 12px 16px 12px 12px;
   background: var(--surface);
   color: inherit;
   text-decoration: none;
@@ -2045,6 +2140,34 @@ html.has-viewport-strip {
   background: var(--surface-2);
   color: var(--ink-2);
 }
+.notice-icon.has-picture {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  background: none;
+}
+.notice-icon .stamp-art {
+  border-radius: 14px;
+}
+.has-picture .notice-sign {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.has-picture.tone-deadline .notice-sign {
+  background: var(--ochre);
+}
+.has-picture.tone-cancelled .notice-sign {
+  background: var(--lingon);
+}
 .notice-icon.tone-open {
   background: var(--accent-soft);
   color: var(--accent);
@@ -2059,6 +2182,7 @@ html.has-viewport-strip {
 }
 .notice-body {
   display: grid;
+  align-content: center;
   gap: 1px;
   min-width: 0;
 }
@@ -2527,17 +2651,17 @@ html:not(.is-ready) .navbar {
     padding: 20px;
     background: var(--bg);
   }
-  .poster {
+  .season {
     position: relative;
     overflow: hidden;
     border-radius: 34px;
   }
-  .poster .scene {
+  .season .scene {
     position: absolute;
     inset: 0;
     height: 100%;
   }
-  .poster p {
+  .season p {
     position: relative;
     max-width: 12em;
     padding: 40px 44px;

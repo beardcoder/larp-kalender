@@ -1,5 +1,6 @@
 /**
- * One screen of the app: a navigation bar that gains its title once the large title scrolls away (like iOS),
+ * One screen of the app: a navigation bar that gains its title once the large title scrolls away (like iOS; on tab
+ * roots, which have no back button, the large title shares the row of the bar's buttons),
  * a back button on pushed screens, its own scroll container (so every screen keeps its position),
  * pull to refresh, and an optional bar pinned to the bottom.
  */
@@ -23,6 +24,9 @@ export interface ScreenInfo {
 export const ScreenContext = createContext<ScreenInfo>({});
 export const useScreen = () => useContext(ScreenContext);
 
+/** Scroll distance after which the bar takes over from a large title in its own row. */
+const INLINE_TITLE = 32;
+
 interface Props {
   title: string;
   /** Large title content; false hides it (title only in the bar). */
@@ -41,6 +45,7 @@ interface Props {
 export function Screen({ title, large, lead, actions, onRefresh, footer, hero, class: cls = "", children }: Props) {
   const { tab, backLabel, url } = useScreen();
   const compact = large === false;
+  const inline = !!tab && !compact;
 
   const mount = useMount<HTMLDivElement>((root) => {
     const bar = root.querySelector<HTMLElement>(".navbar")!;
@@ -55,6 +60,12 @@ export function Screen({ title, large, lead, actions, onRefresh, footer, hero, c
       const y = scroller.scrollTop;
       const edge = bar.offsetHeight;
       if (!edge) return; // not laid out (hidden screen)
+      if (inline) {
+        // Solid once the title is mostly gone, before anything below it reaches the buttons.
+        bar.classList.toggle("is-shaded", y > INLINE_TITLE);
+        bar.classList.toggle("is-scrolled", y > INLINE_TITLE);
+        return;
+      }
       // A hero behind the bar (phone) keeps it clear until the picture scrolled away; one below it (wide) does not.
       const heroBottom = hero ? hero.offsetTop + hero.offsetHeight - y : 0;
       const behind = !!hero && hero.offsetTop < edge;
@@ -80,7 +91,7 @@ export function Screen({ title, large, lead, actions, onRefresh, footer, hero, c
     (e.currentTarget as HTMLElement).closest(".screen-inner")?.querySelector(".scroller")?.scrollTo({ top: 0, behavior: "smooth" });
 
   return (
-    <div class={`screen-inner ${cls}`} ref={mount}>
+    <div class={`screen-inner${inline ? " is-inline" : ""} ${cls}`} ref={mount}>
       <header class="navbar">
         <div class="navbar-side navbar-start">
           {backLabel !== undefined ? (

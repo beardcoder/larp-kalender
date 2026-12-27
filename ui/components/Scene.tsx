@@ -228,12 +228,15 @@ export const monthWorld = (month: number, seed = month + 1): World => ({ world: 
 
 /* ---------- pictures ---------- */
 
+/** Motifs whose tip would reach the date on a low card. */
+const TALL = new Set<Motif>(["stave"]);
+
 /** The narrow picture on a list card; the date is set over its sky, so the motif is drawn a little smaller. */
 export function StampArt({ world, motif, seed }: World) {
   return (
     <svg class={`stamp-art world-${world}`} viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <use href={`#land-${seed % LANDS.length}`} />
-      <use href={`#motif-${motif}`} transform="matrix(.8 0 0 .8 40 41)" />
+      <use href={`#motif-${motif}`} transform={TALL.has(motif) ? "matrix(.62 0 0 .62 76 78)" : "matrix(.8 0 0 .8 40 41)"} />
       <path d={GROUND} fill={groundFill(motif)} />
     </svg>
   );

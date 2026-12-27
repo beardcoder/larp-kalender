@@ -1,7 +1,7 @@
 /** Pieces of an event shown across screens: its picture with the date, status, the list card with its gestures, empty states. */
 
 import type { Child } from "hono/jsx";
-import { computed } from "hono/jsx/signal";
+import { computed, signal } from "hono/jsx/signal";
 import { daysBetween, durationDays, formatDateRange, monthShort, parseDate, weekdayShort } from "../../lib/shared/format.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { COUNTRIES, EVENT_TYPES, GENRES, REGISTRATION_STATUS } from "../../lib/shared/vocab.ts";
@@ -48,18 +48,32 @@ function whenText(e: LarpEvent, today: string): string {
   return days === 1 ? "Morgen" : days < 100 ? `In ${days} Tagen` : "";
 }
 
+/** Photos live on the organisers' servers: one that no longer loads gives way to the drawn picture. */
+const $broken = signal<string[]>([]);
+
 /** The large picture of an event with its date: first card of the list, top of the detail screen. */
-export function Cover({ event: e, today, class: cls = "" }: { event: LarpEvent; today: string; class?: string }) {
+export function Cover({ event: e, today }: { event: LarpEvent; today: string }) {
   const world = worldOf(e);
+  const photo = e.imageUrl && !$broken.value.includes(e.imageUrl) ? e.imageUrl : null;
   const when = whenText(e, today);
   return (
-    <div class={`cover world-${world.world} tone-${toneOf(e, today)}${e.imageUrl ? " has-image" : ""} ${cls}`}>
-      {e.imageUrl ? <img class="cover-image" src={e.imageUrl} alt="" loading="lazy" referrerpolicy="no-referrer" /> : <Scene {...world} />}
+    <div class={`cover world-${world.world} tone-${toneOf(e, today)}${photo ? " has-image" : ""}`}>
+      {photo ? (
+        <img class="cover-image" src={photo} alt="" loading="lazy" referrerpolicy="no-referrer" onError={() => ($broken.value = [...$broken.value, photo])} />
+      ) : (
+        <Scene {...world} />
+      )}
       <DatePlate event={e} lines="both" />
       {when ? <span class="cover-when">{when}</span> : null}
     </div>
   );
 }
+
+/** Classes of a poster: a large picture whose ground carries on below it as the paper for the text. */
+export const posterClass = (e: LarpEvent) => {
+  const w = worldOf(e);
+  return `poster world-${w.world}${w.motif === "longship" ? " is-afloat" : ""}`;
+};
 
 /** "Anmeldung offen · noch 3 Tage" with a coloured dot. */
 export function StatusLine({ event: e, today }: { event: LarpEvent; today: string }) {
@@ -170,14 +184,15 @@ export function EventRow({ event: e, removable = false, selected = false, lead =
   const days = durationDays(e.startDate, e.endDate);
   const place = placeLine(e);
   const type = EVENT_TYPES[e.eventType];
-  const genres = e.genres.map((g) => GENRES[g]).filter((g) => g !== type);
   const world = worldOf(e);
+  // Most telling first: what does not fit on the line is left out. "Con" is the rule, so only other types are named.
   const meta = [
     km !== null ? `${place ? `${place}, ` : ""}${Math.round(km)} km` : place,
     days > 1 ? `${days} Tage` : e.startTime ? `ab ${e.startTime} Uhr` : "",
-    type,
-    genres.length ? genres[0] + (genres.length > 1 ? ` +${genres.length - 1}` : "") : "",
+    e.eventType === "con" ? "" : type,
+    ...e.genres.map((g) => GENRES[g]).filter((g) => g !== type),
   ].filter(Boolean);
+  const known = e.registrationStatus !== "unknown" || tone === "cancelled" || tone === "past";
 
   return (
     <li class={`event-item tone-${tone}${removable || fav ? " is-fav" : ""}`} ref={mount}>
@@ -186,7 +201,7 @@ export function EventRow({ event: e, removable = false, selected = false, lead =
         <span>{removable || fav ? "Entfernen" : "Merken"}</span>
       </div>
       <a
-        class={`event-row${lead ? " is-lead" : ""}${selected ? " is-selected" : ""}`}
+        class={`event-row${lead ? ` is-lead ${posterClass(e)}` : ""}${selected ? " is-selected" : ""}`}
         href={`/termin/${e.slug}`}
         aria-current={selected ? "page" : undefined}
         aria-label={`${e.title}, ${formatDateRange(e.startDate, e.endDate)}`}
@@ -204,10 +219,18 @@ export function EventRow({ event: e, removable = false, selected = false, lead =
             <span>{e.title}</span>
             {newSince && e.createdAt > newSince ? <span class="new-tag">Neu</span> : null}
           </h3>
-          <p class="event-meta">{meta.join(" · ")}</p>
-          <p class="event-status">
-            <StatusLine event={e} today={today} />
-          </p>
+          {meta.length ? (
+            <p class="event-meta">
+              {meta.map((m) => (
+                <span key={m}>{m}</span>
+              ))}
+            </p>
+          ) : null}
+          {known ? (
+            <p class="event-status">
+              <StatusLine event={e} today={today} />
+            </p>
+          ) : null}
         </div>
         {fav ? <Icon name="bookmarkFill" size={20} class="event-fav" /> : null}
       </a>

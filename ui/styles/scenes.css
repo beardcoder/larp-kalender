@@ -1,7 +1,12 @@
 /*
  * Colour worlds of the pictures (ui/components/Scene.tsx). A picture is printed matter: it keeps its colours in the
- * dark scheme. --on is the colour of text set over its sky, --stripe stands for the world on plain ground (calendar).
+ * dark scheme. --on is the colour of text set over its sky, --on-ground over the ground it stands on, --stripe stands
+ * for the world on plain ground (calendar).
  */
+
+[class*="world-"] {
+  --on-ground: #fff;
+}
 
 .world-winter {
   --stripe: #3f87ad;
@@ -15,6 +20,7 @@
   --obj2: #35697f;
   --lit: #ffd77a;
   --on: #0f3144;
+  --on-ground: #0f3144;
 }
 .world-spring {
   --stripe: #3f9a72;
@@ -67,6 +73,7 @@
   --obj2: #4d5490;
   --lit: #ffd77a;
   --on: #3a1d3c;
+  --on-ground: #3a1d3c;
 }
 .world-spring-dusk {
   --sky: #a9d6ea;
@@ -74,7 +81,7 @@
   --orb: #ffd05e;
   --far: #b7d79a;
   --mid: #7db56a;
-  --near: #3f7d3f;
+  --near: #35703a;
   --obj: #5a2b3c;
   --obj2: #2f6440;
   --lit: #ffb8c0;
@@ -139,7 +146,7 @@
   --far: #d3bd8a;
   --mid: #8da586;
   --near: #40594c;
-  --water: #3b7c8b;
+  --water: #2f6b79;
   --obj: #a5321f;
   --obj2: #541a16;
   --lit: #fff7e4;
@@ -213,12 +220,22 @@
 
 /* Snow at night: white ground would glare on the dark interface. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.world-winter, .world-winter-dusk) {
-    --near: #cfdce6;
+  :root:not([data-theme="light"]) .world-winter {
+    --near: #234a61;
+    --on-ground: #fff;
+  }
+  :root:not([data-theme="light"]) .world-winter-dusk {
+    --near: #3b3f78;
+    --on-ground: #fff;
   }
 }
-:root[data-theme="dark"] :is(.world-winter, .world-winter-dusk) {
-  --near: #cfdce6;
+:root[data-theme="dark"] .world-winter {
+  --near: #234a61;
+  --on-ground: #fff;
+}
+:root[data-theme="dark"] .world-winter-dusk {
+  --near: #3b3f78;
+  --on-ground: #fff;
 }
 
 .scene,

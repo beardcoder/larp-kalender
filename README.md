@@ -9,14 +9,15 @@ Live: https://larp.letsbenow.de (not indexed by search engines)
 
 - **Public PWA** (German) that behaves like a native app: a stack navigator with push/pop slide transitions and swipe
   back from the left edge, tab roots that stay mounted (each keeps its scroll position), large titles that collapse into
-  a translucent navigation bar, pull to refresh, swipe a row left to bookmark (or remove, with undo), long press or right
+  the navigation bar, pull to refresh, swipe a row left to bookmark (or remove, with undo), long press or right
   click for a context menu, bottom sheets that follow the finger and close with the back gesture, a month calendar paged
   by swiping, haptics where the device has them, toasts with undo. On wide screens a sidebar replaces the tab bar and an
   opened event appears beside the list (split view).
 - **Nordic design**: white cards on frost, spruce green for actions, ochre for "soon", falu red for what needs attention,
   Schibsted Grotesk and Familjen Grotesk (self-hosted). Every event gets a picture in the manner of Nordic travel posters,
   drawn from its data: the genre picks the motif, genre and season the colours (`ui/components/Scene.tsx`,
-  `ui/styles/scenes.css`). Light and dark, following the system or chosen in the app.
+  `ui/styles/scenes.css`). The next event and every event page are posters: the ground of the picture carries on as the
+  paper for the text. Light and dark, following the system or chosen in the app.
 - **Content**: agenda grouped by month, month calendar, event detail, genre/type/country filters, radius search around a
   postcode/town (`/api/places`, proxied to OpenStreetMap Nominatim with cache and 1 req/s throttle) or the device
   location, sorting by distance, bookmarks, "new since last visit" markers, event suggestion form (lands as draft).

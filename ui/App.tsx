@@ -153,7 +153,7 @@ function AsideEmpty() {
   const picture = monthWorld(Number(useData().today.slice(5, 7)) - 1);
   return (
     <div class="aside-empty" aria-hidden="true">
-      <div class={`poster world-${picture.world}`}>
+      <div class={`season world-${picture.world}`}>
         <Scene {...picture} />
         <p>Wähle einen Termin, um ihn hier zu sehen.</p>
       </div>

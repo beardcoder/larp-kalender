@@ -4,7 +4,7 @@ import type { Child } from "hono/jsx";
 import { addDaysIso, daysBetween, durationDays, formatDate, formatDateRange } from "../../lib/shared/format.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { EVENT_TYPES, GENRES } from "../../lib/shared/vocab.ts";
-import { canRegister, Cover, EmptyState, placeLine, shareEvent, StatusLine, toggleFavoriteWithFeedback, toneOf } from "../components/event-bits.tsx";
+import { canRegister, Cover, EmptyState, placeLine, posterClass, shareEvent, StatusLine, toggleFavoriteWithFeedback, toneOf } from "../components/event-bits.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { openMenu } from "../components/Overlays.tsx";
 import { Scene } from "../components/Scene.tsx";
@@ -117,7 +117,27 @@ function Detail({ event: e, today }: { event: LarpEvent; today: string }) {
   const register = canRegister(e, today);
   const site = e.websiteUrl && e.status !== "cancelled" ? e.websiteUrl : null;
 
-  const hero = <Cover event={e} today={today} class="hero" />;
+  const hero = (
+    <header class={`hero ${posterClass(e)}`}>
+      <Cover event={e} today={today} />
+      <div class="poster-text">
+        <p class="kicker">
+          {EVENT_TYPES[e.eventType]}
+          {e.organizer ? ` · ${e.organizer}` : ""}
+        </p>
+        <h1 class="detail-title">{e.title}</h1>
+        {e.genres.length ? (
+          <p class="tags">
+            {e.genres.map((g) => (
+              <span class="tag" key={g}>
+                {GENRES[g]}
+              </span>
+            ))}
+          </p>
+        ) : null}
+      </div>
+    </header>
+  );
 
   const footer =
     register || site ? (
@@ -134,23 +154,6 @@ function Detail({ event: e, today }: { event: LarpEvent; today: string }) {
 
   return (
     <Screen title={e.title} large={false} hero={hero} footer={footer} class={`detail${e.status === "cancelled" ? " is-cancelled" : ""}`}>
-      <header class="detail-head">
-        <p class="kicker">
-          {EVENT_TYPES[e.eventType]}
-          {e.organizer ? ` · ${e.organizer}` : ""}
-        </p>
-        <h1 class="detail-title">{e.title}</h1>
-        {e.genres.length ? (
-          <p class="tags">
-            {e.genres.map((g) => (
-              <span class="tag" key={g}>
-                {GENRES[g]}
-              </span>
-            ))}
-          </p>
-        ) : null}
-      </header>
-
       {e.status === "cancelled" ? <p class="banner tone-cancelled">Diese Veranstaltung wurde abgesagt.</p> : null}
 
       <section class={`status-card tone-${tone}`} aria-label="Anmeldung">

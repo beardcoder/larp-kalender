@@ -97,15 +97,18 @@ export function CalendarScreen({ month }: { month?: string }) {
       class={`cal-screen world-${picture.world}`}
       hero={
         <div class="cal-picture">
-          <Scene {...picture} sun={[336, 126, 27]} />
+          <Scene {...picture} sun={[336, 130, 26]} />
         </div>
       }
       large={
         <>
-          {monthName(m)} <span class="large-year">{year}</span>
+          {monthName(m)}{" "}
+          <span class="large-year">
+            {year}
+            {activeFilterCount(filters) || filters.q ? " · gefiltert" : ""}
+          </span>
         </>
       }
-      lead={activeFilterCount(filters) || filters.q ? <p class="lead">Gefiltert wie die Terminliste</p> : undefined}
       actions={
         <>
           {!isCurrent ? (
