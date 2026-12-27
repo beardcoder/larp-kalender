@@ -216,7 +216,7 @@ export function NotificationsScreen() {
       ))}
 
       {!list.length && !reminders.length ? (
-        <EmptyState title={filter.value === "favorites" ? "Nichts Neues auf der Merkliste" : "Alles ruhig"} seed={17}>
+        <EmptyState title={filter.value === "favorites" ? "Nichts Neues auf der Merkliste" : "Alles ruhig"} picture={{ world: "winter", motif: "tavern", seed: 9 }}>
           <p>
             {filter.value === "favorites"
               ? "Sobald sich bei gemerkten Terminen etwas ändert, steht es hier."

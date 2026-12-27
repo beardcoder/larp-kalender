@@ -4,9 +4,10 @@ import type { Child } from "hono/jsx";
 import { addDaysIso, daysBetween, durationDays, formatDate, formatDateRange } from "../../lib/shared/format.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { EVENT_TYPES, GENRES } from "../../lib/shared/vocab.ts";
-import { canRegister, EmptyState, Fjell, placeLine, shareEvent, StatusLine, toggleFavoriteWithFeedback, toneOf } from "../components/event-bits.tsx";
+import { canRegister, Cover, EmptyState, placeLine, shareEvent, StatusLine, toggleFavoriteWithFeedback, toneOf } from "../components/event-bits.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
 import { openMenu } from "../components/Overlays.tsx";
+import { Scene } from "../components/Scene.tsx";
 import { Screen } from "../components/Screen.tsx";
 import { findEvent, useData } from "../lib/data.ts";
 import { $favorites, $position, eventKm, originLabel } from "../lib/state.ts";
@@ -86,14 +87,14 @@ export function DetailScreen({ slug }: { slug: string }) {
     return (
       <Screen title="Termin" large={false}>
         <div class="loading" aria-busy="true">
-          <Fjell seed={slug.length * 31} class="loading-art" />
+          <Scene world="winter" motif="forest" seed={slug.length} class="loading-art" />
         </div>
       </Screen>
     );
   if (!e)
     return (
       <Screen title="Nicht gefunden" large={false}>
-        <EmptyState title="Termin nicht gefunden" seed={23}>
+        <EmptyState title="Termin nicht gefunden" picture={{ world: "mist", motif: "manor", seed: 23 }}>
           <p>Vielleicht wurde er entfernt oder der Link ist unvollständig.</p>
           <a class="btn" href="/">
             Alle Termine
@@ -116,15 +117,7 @@ function Detail({ event: e, today }: { event: LarpEvent; today: string }) {
   const register = canRegister(e, today);
   const site = e.websiteUrl && e.status !== "cancelled" ? e.websiteUrl : null;
 
-  const hero = (
-    <div class={`hero tone-${tone}`}>
-      {e.imageUrl ? (
-        <img class="hero-image" src={e.imageUrl} alt="" loading="lazy" referrerpolicy="no-referrer" />
-      ) : (
-        <Fjell seed={e.id} class="hero-art" />
-      )}
-    </div>
-  );
+  const hero = <Cover event={e} today={today} class="hero" />;
 
   const footer =
     register || site ? (

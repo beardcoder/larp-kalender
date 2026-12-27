@@ -1,26 +1,27 @@
 /**
- * Generates the PWA artwork in public/icons: a fjell under a low sun on pine, the same landscape the app draws.
- * Rendered in Chromium (Playwright) so the social image uses the app's fonts; ImageMagick packs favicon.ico.
+ * Generates the PWA artwork in public/icons: a fjell under a low sun on spruce, and a social image
+ * with a scene of the app. Rendered in Chromium (Playwright) so that image uses the app's fonts; ImageMagick packs favicon.ico.
  *
  *   bun scripts/make-icons.ts
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Scene, SceneSprite } from "../ui/components/Scene.tsx";
 
 const root = join(import.meta.dir, "..");
 const out = join(root, "public/icons");
 mkdirSync(out, { recursive: true });
 
-const PINE = "#2e5e51";
-const PINE_DARK = "#21463c";
-const PAPER = "#f3f1ec";
-const SUN = "#e2a956";
-const RIDGE_FAR = "#8fb3a5";
-const RIDGE_MID = "#5f8f80";
-const RIDGE_NEAR = "#f3f1ec";
+const PINE = "#0f6653";
+const PINE_DARK = "#0a4439";
+const PAPER = "#f8fcfd";
+const SUN = "#f7bd4a";
+const RIDGE_FAR = "#8ccbb6";
+const RIDGE_MID = "#3f9a80";
+const RIDGE_NEAR = "#f8fcfd";
 
-/** The mark on a 100×100 grid: a low sun behind a fjell, a softer ridge and paper-white ground. */
+/** The mark on a 100×100 grid: a low sun behind a fjell, a softer ridge and snow. */
 function mark(simple = false): string {
   return [
     `<circle cx="69" cy="31" r="${simple ? 14 : 12}" fill="${SUN}"/>`,
@@ -68,20 +69,18 @@ const fontUrl = (pkg: string, file: string) =>
 const og = `<!doctype html><html><head><style>
 @font-face{font-family:D;src:url("${fontUrl("familjen-grotesk", "familjen-grotesk-latin-wght-normal.woff2")}")}
 @font-face{font-family:T;src:url("${fontUrl("schibsted-grotesk", "schibsted-grotesk-latin-wght-normal.woff2")}")}
-html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:linear-gradient(#e7e3d9,${PAPER} 70%)}
-svg.land{position:absolute;inset:auto 0 0;width:1200px;height:330px}
-.text{position:absolute;left:96px;top:110px;color:#1b2427}
-.kicker{font:700 24px T;letter-spacing:.12em;text-transform:uppercase;color:${PINE}}
-h1{margin:14px 0 0;font:700 108px/1 D;letter-spacing:-.03em}
-p{margin:22px 0 0;font:500 32px T;color:#4a5559}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden}
+.scene-sprite{position:absolute}
+.scene{position:absolute;inset:0;width:1200px;height:630px}
+.scene use{transform:translateX(92px)}
+.text{position:absolute;left:84px;top:54px;color:var(--on)}
+.kicker{font:700 28px T}
+h1{margin:12px 0 0;font:700 112px/.96 D;letter-spacing:-.04em}
+p{margin:24px 0 0;font:600 30px T}
+${readFileSync(join(root, "ui/styles/scenes.css"), "utf8")}
 </style></head><body>
-<svg class="land" viewBox="0 0 1200 330" preserveAspectRatio="none">
-<circle cx="930" cy="90" r="64" fill="${SUN}"/>
-<path d="M0 170 C150 120 260 100 380 130 C500 160 590 90 720 80 C860 70 980 140 1200 110 V330 H0Z" fill="#c9d0cb"/>
-<path d="M0 220 C140 200 240 160 360 170 C480 180 560 220 690 210 C830 198 950 160 1200 190 V330 H0Z" fill="#9fb0a9"/>
-<path d="M0 270 C220 240 380 230 560 255 C740 280 900 250 1200 262 V330 H0Z" fill="#5f776f"/>
-</svg>
-<div class="text"><div class="kicker">LARP-Kalender</div><h1>Alle Termine.<br>Ein Kalender.</h1><p>Kommende LARP-Veranstaltungen mit Anmeldelinks</p></div>
+${SceneSprite()}${Scene({ world: "summer", motif: "castle", seed: 8, sun: [352, 82, 25] })}
+<div class="text world-summer"><div class="kicker">LARP-Kalender</div><h1>Alle Termine.<br>Ein Kalender.</h1><p>Mit Anmeldelinks und Fristen</p></div>
 </body></html>`;
 
 // Playwright is not a dependency of the app: a global install works, or `bun add -d playwright`.

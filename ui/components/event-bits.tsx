@@ -1,4 +1,4 @@
-/** Pieces of an event shown across screens: date block, status, the list row with its gestures, landscape art. */
+/** Pieces of an event shown across screens: its picture with the date, status, the list card with its gestures, empty states. */
 
 import type { Child } from "hono/jsx";
 import { computed } from "hono/jsx/signal";
@@ -13,6 +13,7 @@ import { $nav, navigate, parse } from "../lib/router.ts";
 import { $favorites, $position, eventKm, toggleFavorite } from "../lib/state.ts";
 import { Icon } from "./Icon.tsx";
 import { openMenu } from "./Overlays.tsx";
+import { Scene, StampArt, worldOf, type World } from "./Scene.tsx";
 import { toast } from "./Toasts.tsx";
 
 export type Tone = "open" | "soon" | "closed" | "past" | "cancelled";
@@ -26,14 +27,36 @@ export function toneOf(e: LarpEvent, today: string): Tone {
   return "closed";
 }
 
-/** Start day of an event: weekday, day, month (the length goes into the row's text). */
-export function DateBlock({ event: e }: { event: LarpEvent }) {
+/** Start day, set over the sky of the event's picture. */
+function DatePlate({ event: e, lines }: { event: LarpEvent; lines: "weekday" | "month" | "both" }) {
   const s = parseDate(e.startDate);
   return (
     <div class="date" aria-hidden="true">
-      <span class="date-wd">{weekdayShort(s.getDay())}</span>
+      <span class="date-small">{lines === "month" ? monthShort(s.getMonth()) : weekdayShort(s.getDay())}</span>
       <span class="date-day">{s.getDate()}</span>
-      <span class="date-mon">{monthShort(s.getMonth())}</span>
+      {lines === "both" ? <span class="date-small">{monthShort(s.getMonth())}</span> : null}
+    </div>
+  );
+}
+
+/** How far away an event is, for the corner of its large picture. */
+function whenText(e: LarpEvent, today: string): string {
+  if (e.status === "cancelled") return "Abgesagt";
+  if (e.endDate < today) return "Vorbei";
+  const days = daysBetween(today, e.startDate);
+  if (days <= 0) return e.startDate === today ? "Heute" : "Läuft gerade";
+  return days === 1 ? "Morgen" : days < 100 ? `In ${days} Tagen` : "";
+}
+
+/** The large picture of an event with its date: first card of the list, top of the detail screen. */
+export function Cover({ event: e, today, class: cls = "" }: { event: LarpEvent; today: string; class?: string }) {
+  const world = worldOf(e);
+  const when = whenText(e, today);
+  return (
+    <div class={`cover world-${world.world} tone-${toneOf(e, today)}${e.imageUrl ? " has-image" : ""} ${cls}`}>
+      {e.imageUrl ? <img class="cover-image" src={e.imageUrl} alt="" loading="lazy" referrerpolicy="no-referrer" /> : <Scene {...world} />}
+      <DatePlate event={e} lines="both" />
+      {when ? <span class="cover-when">{when}</span> : null}
     </div>
   );
 }
@@ -105,9 +128,19 @@ export function eventMenu(e: LarpEvent, today: string, x: number, y: number): vo
   );
 }
 
-/* ---------- list row ---------- */
+/* ---------- list card ---------- */
 
-export function EventRow({ event: e, removable = false, selected = false }: { event: LarpEvent; removable?: boolean; selected?: boolean }) {
+interface RowProps {
+  event: LarpEvent;
+  removable?: boolean;
+  selected?: boolean;
+  /** Large picture above the text: the next event on top of the list. */
+  lead?: boolean;
+  /** The list is not grouped by month, so the card names it (instead of the weekday). */
+  months?: boolean;
+}
+
+export function EventRow({ event: e, removable = false, selected = false, lead = false, months = false }: RowProps) {
   const { today, newSince } = useData();
   const fav = $favorites.value.includes(e.id);
   const km = eventKm(e, $position.value);
@@ -138,6 +171,7 @@ export function EventRow({ event: e, removable = false, selected = false }: { ev
   const place = placeLine(e);
   const type = EVENT_TYPES[e.eventType];
   const genres = e.genres.map((g) => GENRES[g]).filter((g) => g !== type);
+  const world = worldOf(e);
   const meta = [
     km !== null ? `${place ? `${place}, ` : ""}${Math.round(km)} km` : place,
     days > 1 ? `${days} Tage` : e.startTime ? `ab ${e.startTime} Uhr` : "",
@@ -152,12 +186,19 @@ export function EventRow({ event: e, removable = false, selected = false }: { ev
         <span>{removable || fav ? "Entfernen" : "Merken"}</span>
       </div>
       <a
-        class={`event-row${selected ? " is-selected" : ""}`}
+        class={`event-row${lead ? " is-lead" : ""}${selected ? " is-selected" : ""}`}
         href={`/termin/${e.slug}`}
         aria-current={selected ? "page" : undefined}
         aria-label={`${e.title}, ${formatDateRange(e.startDate, e.endDate)}`}
       >
-        <DateBlock event={e} />
+        {lead ? (
+          <Cover event={e} today={today} />
+        ) : (
+          <div class={`stamp world-${world.world}`}>
+            <StampArt {...world} />
+            <DatePlate event={e} lines={months ? "month" : "weekday"} />
+          </div>
+        )}
         <div class="event-main">
           <h3 class="event-title">
             <span>{e.title}</span>
@@ -168,7 +209,7 @@ export function EventRow({ event: e, removable = false, selected = false }: { ev
             <StatusLine event={e} today={today} />
           </p>
         </div>
-        {fav ? <Icon name="bookmarkFill" size={16} class="event-fav" /> : null}
+        {fav ? <Icon name="bookmarkFill" size={20} class="event-fav" /> : null}
       </a>
     </li>
   );
@@ -180,71 +221,23 @@ const $selectedSlug = computed(() => {
   return top ? parse(top).slug : undefined;
 });
 
-export function EventList({ events, removable }: { events: LarpEvent[]; removable?: boolean }) {
+export function EventList({ events, removable, lead, months }: { events: LarpEvent[]; removable?: boolean; lead?: number; months?: boolean }) {
   const selected = $selectedSlug.value;
   return (
     <ul class="event-list" role="list">
       {events.map((e) => (
-        <EventRow key={e.id} event={e} removable={removable} selected={e.slug === selected} />
+        <EventRow key={e.id} event={e} removable={removable} selected={e.slug === selected} lead={e.id === lead} months={months} />
       ))}
     </ul>
   );
 }
 
-/* ---------- empty states and landscape art ---------- */
+/* ---------- empty states ---------- */
 
-function rng(seed: number): () => number {
-  let a = seed >>> 0 || 1;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Smooth ridge through points (Catmull-Rom to Bézier). */
-function ridge(points: [number, number][], h: number): string {
-  let d = `M0 ${h} L${points[0]![0]} ${points[0]![1]}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i - 1] ?? points[i]!;
-    const p1 = points[i]!;
-    const p2 = points[i + 1]!;
-    const p3 = points[i + 2] ?? p2;
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${c1[0]!.toFixed(1)} ${c1[1]!.toFixed(1)} ${c2[0]!.toFixed(1)} ${c2[1]!.toFixed(1)} ${p2[0]} ${p2[1].toFixed(1)}`;
-  }
-  return `${d} L400 ${h} Z`;
-}
-
-/** Layered fjells under a low sun, different for every seed: the quiet picture of the app. */
-export function Fjell({ seed, class: cls = "" }: { seed: number; class?: string }) {
-  const r = rng(seed * 9301 + 49297);
-  const h = 160;
-  const layers = [0, 1, 2].map((i) => {
-    const n = 5 + i * 2;
-    const base = 78 + i * 26;
-    const amp = 46 - i * 12;
-    const pts: [number, number][] = Array.from({ length: n + 1 }, (_, k) => [Math.round((400 / n) * k), base - amp * (0.25 + r() * 0.75)]);
-    return ridge(pts, h);
-  });
-  const sun = { x: 60 + r() * 280, y: 34 + r() * 26, r: 14 + r() * 10 };
-  return (
-    <svg class={`fjell ${cls}`} viewBox={`0 0 400 ${h}`} preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <circle class="fjell-sun" cx={sun.x.toFixed(1)} cy={sun.y.toFixed(1)} r={sun.r.toFixed(1)} />
-      {layers.map((d, i) => (
-        <path class={`fjell-${i}`} d={d} key={i} />
-      ))}
-    </svg>
-  );
-}
-
-export function EmptyState({ title, children, seed = 7 }: { title: string; children?: Child; seed?: number }) {
+export function EmptyState({ title, children, picture }: { title: string; children?: Child; picture: World }) {
   return (
     <div class="empty">
-      <Fjell seed={seed} class="empty-art" />
+      <Scene {...picture} class="empty-art" />
       <h2>{title}</h2>
       {children}
     </div>

@@ -67,7 +67,7 @@ export function RadiusPicker() {
           <span class="sr-only">Postleitzahl oder Ort</span>
           <input
             type="search"
-            placeholder={origin ? `Mittelpunkt: ${originLabel(origin, "nom")}` : "PLZ oder Ort, z. B. 50667 oder Kassel"}
+            placeholder={origin ? `Mittelpunkt: ${originLabel(origin, "nom")}` : "Postleitzahl oder Ort"}
             value={query}
             onInput={(e: Event) => (query.value = (e.target as HTMLInputElement).value)}
             onKeyDown={(e: KeyboardEvent) => {

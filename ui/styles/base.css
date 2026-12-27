@@ -1,8 +1,8 @@
 /*
  * Shared ground of the app and the editorial backend: fonts, colour tokens, a small reset.
  *
- * Nordic in spirit: paper and slate instead of white and black, a pine green that carries the actions, ochre for
- * "soon", lingonberry for what needs attention. Quiet surfaces, hairlines instead of borders, generous air.
+ * Nordic in spirit: white cards on frost, a spruce green that carries the actions, ochre for "soon", falu red for
+ * what needs attention. The interface stays quiet, the colour comes from the pictures (scenes.css).
  */
 
 @font-face {
@@ -44,38 +44,32 @@
   --font: "Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Familjen Grotesk", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
 
-  /* paper, stone and slate */
-  --bg: #f3f1ec;
-  --surface: #fbfaf7;
-  --surface-2: #e9e6df;
-  --surface-3: #dedad1;
-  --ink: #1b2427;
-  --ink-2: #4a5559;
-  --ink-3: #7b8487;
-  --line: rgb(27 36 39 / 0.11);
-  --line-strong: rgb(27 36 39 / 0.2);
+  /* frost, snow and fjord ink */
+  --bg: #edf1f4;
+  --surface: #ffffff;
+  --surface-2: #dfe7ec;
+  --surface-3: #cfdae1;
+  --ink: #10222c;
+  --ink-2: #41545f;
+  --ink-3: #5a6c77;
+  --line: rgb(16 34 44 / 0.1);
+  --line-strong: rgb(16 34 44 / 0.18);
 
-  /* pine, ochre, lingonberry, fjord */
-  --accent: #2e5e51;
-  --accent-ink: #f7f6f2;
-  --accent-soft: #dde7e1;
-  --ochre: #a8741f;
-  --ochre-soft: #f1e5cc;
-  --lingon: #b23a35;
-  --lingon-soft: #f4dcd8;
-  --fjord: #436a85;
+  /* spruce, ochre, falu red, fjord */
+  --accent: #0e5c4c;
+  --accent-ink: #ffffff;
+  --accent-soft: #d3e9e1;
+  --ochre: #875807;
+  --ochre-soft: #fbe7b9;
+  --lingon: #b0321f;
+  --lingon-soft: #fadfd9;
+  --fjord: #2a6785;
+  --sun: #f5b63f;
 
-  /* the landscape art */
-  --sky: linear-gradient(#e7e3d9, #f3f1ec 85%);
-  --sun: #e2a956;
-  --fjell-0: #c9d0cb;
-  --fjell-1: #9fb0a9;
-  --fjell-2: #5f776f;
-
-  --shadow-1: 0 1px 2px rgb(27 36 39 / 0.06), 0 2px 8px rgb(27 36 39 / 0.05);
-  --shadow-2: 0 10px 40px rgb(16 22 24 / 0.18), 0 2px 8px rgb(16 22 24 / 0.08);
-  --radius: 14px;
-  --radius-lg: 22px;
+  --shadow-1: 0 1px 2px rgb(16 34 44 / 0.07), 0 4px 14px rgb(16 34 44 / 0.05);
+  --shadow-2: 0 14px 44px rgb(9 22 30 / 0.2), 0 2px 8px rgb(9 22 30 / 0.08);
+  --radius: 18px;
+  --radius-lg: 26px;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
@@ -85,56 +79,48 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0e1315;
-    --surface: #161d20;
-    --surface-2: #1f282b;
-    --surface-3: #293438;
-    --ink: #e8ebe7;
-    --ink-2: #aab4b2;
-    --ink-3: #78837f;
-    --line: rgb(232 235 231 / 0.09);
-    --line-strong: rgb(232 235 231 / 0.18);
-    --accent: #86bba6;
-    --accent-ink: #0d1614;
-    --accent-soft: #1b2e28;
-    --ochre: #dcae62;
-    --ochre-soft: #33291a;
-    --lingon: #e8837a;
-    --lingon-soft: #3a201e;
-    --fjord: #8fb1c9;
-    --sky: linear-gradient(#141d21, #0e1315 85%);
-    --sun: #c48d45;
-    --fjell-0: #223035;
-    --fjell-1: #1a272a;
-    --fjell-2: #132022;
+    --bg: #0a141a;
+    --surface: #14212a;
+    --surface-2: #1f2f39;
+    --surface-3: #2a3d49;
+    --ink: #eaf1f4;
+    --ink-2: #b1c0c9;
+    --ink-3: #8799a4;
+    --line: rgb(220 235 245 / 0.09);
+    --line-strong: rgb(220 235 245 / 0.18);
+    --accent: #7fd3ba;
+    --accent-ink: #06231c;
+    --accent-soft: #12372f;
+    --ochre: #f2c062;
+    --ochre-soft: #3a2d10;
+    --lingon: #f58f7d;
+    --lingon-soft: #45211b;
+    --fjord: #8cc3dd;
+    --sun: #f5b63f;
     --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-2: 0 14px 48px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.3);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1315;
-  --surface: #161d20;
-  --surface-2: #1f282b;
-  --surface-3: #293438;
-  --ink: #e8ebe7;
-  --ink-2: #aab4b2;
-  --ink-3: #78837f;
-  --line: rgb(232 235 231 / 0.09);
-  --line-strong: rgb(232 235 231 / 0.18);
-  --accent: #86bba6;
-  --accent-ink: #0d1614;
-  --accent-soft: #1b2e28;
-  --ochre: #dcae62;
-  --ochre-soft: #33291a;
-  --lingon: #e8837a;
-  --lingon-soft: #3a201e;
-  --fjord: #8fb1c9;
-  --sky: linear-gradient(#141d21, #0e1315 85%);
-  --sun: #c48d45;
-  --fjell-0: #223035;
-  --fjell-1: #1a272a;
-  --fjell-2: #132022;
+  --bg: #0a141a;
+  --surface: #14212a;
+  --surface-2: #1f2f39;
+  --surface-3: #2a3d49;
+  --ink: #eaf1f4;
+  --ink-2: #b1c0c9;
+  --ink-3: #8799a4;
+  --line: rgb(220 235 245 / 0.09);
+  --line-strong: rgb(220 235 245 / 0.18);
+  --accent: #7fd3ba;
+  --accent-ink: #06231c;
+  --accent-soft: #12372f;
+  --ochre: #f2c062;
+  --ochre-soft: #3a2d10;
+  --lingon: #f58f7d;
+  --lingon-soft: #45211b;
+  --fjord: #8cc3dd;
+  --sun: #f5b63f;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-2: 0 14px 48px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.3);
 }

@@ -375,8 +375,8 @@ export function page(title: string, body: string, status = 200): Response {
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>${escapeHtml(title)} · LARP-Kalender</title>
 <style>
-:root{color-scheme:light dark;--bg:#f3f1ec;--panel:#fbfaf7;--ink:#1b2427;--muted:#7b8487;--accent:#2e5e51;--on-accent:#f7f6f2;--line:rgb(27 36 39/.12);--error:#b23a35}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1315;--panel:#161d20;--ink:#e8ebe7;--muted:#78837f;--accent:#86bba6;--on-accent:#0d1614;--line:rgb(232 235 231/.1);--error:#e8837a}}
+:root{color-scheme:light dark;--bg:#edf1f4;--panel:#fff;--ink:#10222c;--muted:#5a6c77;--accent:#0e5c4c;--on-accent:#fff;--line:rgb(16 34 44/.12);--error:#b0321f}
+@media (prefers-color-scheme:dark){:root{--bg:#0a141a;--panel:#14212a;--ink:#eaf1f4;--muted:#8799a4;--accent:#7fd3ba;--on-accent:#06231c;--line:rgb(220 235 245/.1);--error:#f58f7d}}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;color:var(--ink);
 background:radial-gradient(ellipse 80% 60% at 50% 110%,color-mix(in oklab,var(--accent) 22%,transparent),transparent),var(--bg);
 font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}

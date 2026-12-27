@@ -4,14 +4,14 @@
  * an opened event appears beside the list (split view). The same tree renders on the server for the first paint.
  */
 
-import { useLayoutEffect, type Child } from "hono/jsx";
+import { memo, useLayoutEffect, type Child } from "hono/jsx";
 import { computed, signal } from "hono/jsx/signal";
-import { Fjell } from "./components/event-bits.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { OverlayHost } from "./components/Overlays.tsx";
+import { monthWorld, Scene, SceneSprite } from "./components/Scene.tsx";
 import { ScreenContext } from "./components/Screen.tsx";
 import { Toasts } from "./components/Toasts.tsx";
-import { $data, $newSince, DataContext, type ViewData } from "./lib/data.ts";
+import { $data, $newSince, DataContext, useData, type ViewData } from "./lib/data.ts";
 import { useMount } from "./lib/dom.ts";
 import { EASE_IN, edgeSwipe, tween } from "./lib/gestures.ts";
 import { haptic } from "./lib/haptics.ts";
@@ -148,15 +148,21 @@ function Sidebar({ active, unread }: { active: TabName; unread: number }) {
   );
 }
 
-/** Split view placeholder beside the list while no event is open. */
+/** Split view beside the list while no event is open: the season as a poster. */
 function AsideEmpty() {
+  const picture = monthWorld(Number(useData().today.slice(5, 7)) - 1);
   return (
     <div class="aside-empty" aria-hidden="true">
-      <Fjell seed={2026} class="aside-art" />
-      <p>Wähle einen Termin, um ihn hier zu sehen.</p>
+      <div class={`poster world-${picture.world}`}>
+        <Scene {...picture} />
+        <p>Wähle einen Termin, um ihn hier zu sehen.</p>
+      </div>
     </div>
   );
 }
+
+/** The motifs never change: render the sprite once, not on every navigation. */
+const Sprite = memo(SceneSprite);
 
 /* ---------- the stack ---------- */
 
@@ -322,6 +328,7 @@ export function App({ ssr }: { ssr?: Ssr }) {
   const unread = ssr ? 0 : $unread.value.size;
   return (
     <DataContext.Provider value={data}>
+      <Sprite />
       <Stage nav={nav} unread={unread} />
       <OverlayHost />
       <Toasts />

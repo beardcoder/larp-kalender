@@ -78,7 +78,7 @@ export function Row({ icon, label, detail, href, onClick, external, download, to
   const inner = (
     <>
       {icon ? (
-        <span class={`row-icon${tone ? ` tone-${tone}` : ""}`} aria-hidden="true">
+        <span class={`row-icon${tone ? ` tone-${tone}` : ""}`} data-icon={icon} aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
       ) : null}

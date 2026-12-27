@@ -28,7 +28,7 @@ export function FavoritesScreen() {
             <span class="month-name">{upcoming.length === list.length ? "Gemerkt" : "Kommend"}</span>
             <span class="month-count">{list.length}</span>
           </h2>
-          <EventList events={list} removable />
+          <EventList events={list} removable months />
           <p class="list-foot">Nach links wischen zum Entfernen.</p>
           <Group title="Im Kalender" foot={account ? "Neu gemerkte Termine erscheinen automatisch in deiner Kalender-App." : undefined}>
             <Row icon="calendar" label="Merkliste abonnieren" href="/mehr/abo?merkliste=1" />
@@ -36,7 +36,7 @@ export function FavoritesScreen() {
           </Group>
         </>
       ) : (
-        <EmptyState title="Noch nichts gemerkt" seed={11}>
+        <EmptyState title="Noch nichts gemerkt" picture={{ world: "summer", motif: "tents", seed: 11 }}>
           <p>Wische in der Terminliste nach links oder tippe in einem Termin auf „Merken“. Wir erinnern dich an Anmeldeschluss und Beginn.</p>
           <a class="btn" href="/">
             Termine ansehen

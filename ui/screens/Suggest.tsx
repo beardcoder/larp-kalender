@@ -33,7 +33,7 @@ export function SuggestScreen() {
   if (state.value === "sent")
     return (
       <Screen title="Vorschlagen" large={false}>
-        <EmptyState title="Danke für deinen Vorschlag" seed={29}>
+        <EmptyState title="Danke für deinen Vorschlag" picture={{ world: "summer", motif: "castle", seed: 4 }}>
           <p>Wir prüfen die Angaben und tragen die Veranstaltung ein.</p>
           <div class="button-row">
             <button type="button" class="btn" onClick={() => (state.value = "form")}>
@@ -147,7 +147,7 @@ export function SuggestScreen() {
 export function NotFoundScreen() {
   return (
     <Screen title="Nicht gefunden" large={false}>
-      <EmptyState title="Diese Seite gibt es nicht" seed={41}>
+      <EmptyState title="Diese Seite gibt es nicht" picture={{ world: "mist", motif: "manor", seed: 23 }}>
         <p>Der Link ist vielleicht veraltet.</p>
         <a class="btn" href="/">
           Zu den Terminen

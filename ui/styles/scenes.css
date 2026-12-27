@@ -1,0 +1,231 @@
+/*
+ * Colour worlds of the pictures (ui/components/Scene.tsx). A picture is printed matter: it keeps its colours in the
+ * dark scheme. --on is the colour of text set over its sky, --bar stands for the world on plain ground (calendar).
+ */
+
+.world-winter {
+  --bar: #3f87ad;
+  --sky: #bcdbe9;
+  --sky-low: #eaf4f7;
+  --orb: #f7c767;
+  --far: #9cc2d4;
+  --mid: #6d9fb8;
+  --near: #f8fcfd;
+  --obj: #1b4259;
+  --obj2: #35697f;
+  --lit: #ffd77a;
+  --on: #0f3144;
+}
+.world-spring {
+  --bar: #3f9a72;
+  --sky: #c4e4d8;
+  --sky-low: #f2f6df;
+  --orb: #f3917b;
+  --far: #a4d0b4;
+  --mid: #68ad8a;
+  --near: #2a7556;
+  --obj: #123f35;
+  --obj2: #205f4c;
+  --lit: #ffe28f;
+  --on: #0f3a30;
+}
+.world-summer {
+  --bar: #c98a10;
+  --sky: #f8d568;
+  --sky-low: #fcecb6;
+  --orb: #ec5f3e;
+  --far: #a8c997;
+  --mid: #4d9678;
+  --near: #1b5a4b;
+  --obj: #0e3a35;
+  --obj2: #17504a;
+  --lit: #fff0b8;
+  --on: #3b2c05;
+}
+.world-autumn {
+  --bar: #c8562a;
+  --sky: #f4c08e;
+  --sky-low: #fbe4c6;
+  --orb: #dc4a2d;
+  --far: #dd9d5b;
+  --mid: #b9622f;
+  --near: #652c20;
+  --obj: #391b19;
+  --obj2: #7d3a26;
+  --lit: #ffd482;
+  --on: #3d1a12;
+}
+/* The second light of every season, for every other event. */
+.world-winter-dusk {
+  --sky: #f3b9ad;
+  --sky-low: #fdebdc;
+  --orb: #f0705a;
+  --far: #c3a9c9;
+  --mid: #8087b8;
+  --near: #f8f9fd;
+  --obj: #2b2f63;
+  --obj2: #4d5490;
+  --lit: #ffd77a;
+  --on: #3a1d3c;
+}
+.world-spring-dusk {
+  --sky: #a9d6ea;
+  --sky-low: #fdf3d9;
+  --orb: #ffd05e;
+  --far: #b7d79a;
+  --mid: #7db56a;
+  --near: #3f7d3f;
+  --obj: #5a2b3c;
+  --obj2: #2f6440;
+  --lit: #ffb8c0;
+  --on: #123a4d;
+}
+.world-summer-dusk {
+  --sky: #63c1b8;
+  --sky-low: #fbeeb4;
+  --orb: #ffc13d;
+  --far: #5aa79c;
+  --mid: #2c7d78;
+  --near: #0f4a50;
+  --obj: #0b333b;
+  --obj2: #13505a;
+  --lit: #ffe08a;
+  --on: #062c30;
+}
+.world-autumn-dusk {
+  --sky: #6d3f5e;
+  --sky-low: #f0a071;
+  --orb: #ffc65c;
+  --far: #b0586a;
+  --mid: #7a3553;
+  --near: #2c1430;
+  --obj: #381a3a;
+  --obj2: #54264b;
+  --lit: #ffd482;
+  --on: #fff;
+}
+
+.world-night {
+  --bar: #6a5acd;
+  --sky: #23255a;
+  --sky-low: #5a4687;
+  --orb: #e84c3d;
+  --far: #45407f;
+  --mid: #2f2d66;
+  --near: #0b0d29;
+  --obj: #12143a;
+  --obj2: #232357;
+  --lit: #ffcb5c;
+  --on: #fff;
+}
+.world-mist {
+  --bar: #5b8184;
+  --sky: #3f6166;
+  --sky-low: #a3bbb3;
+  --orb: #eef2dc;
+  --far: #86a29e;
+  --mid: #4f7274;
+  --near: #11242a;
+  --obj: #162e34;
+  --obj2: #2b4b50;
+  --lit: #dcea74;
+  --on: #fff;
+}
+.world-falun {
+  --bar: #b5392a;
+  --sky: #f3d596;
+  --sky-low: #fbedcb;
+  --orb: #e79a35;
+  --far: #d3bd8a;
+  --mid: #8da586;
+  --near: #40594c;
+  --water: #3b7c8b;
+  --obj: #a5321f;
+  --obj2: #541a16;
+  --lit: #fff7e4;
+  --on: #4a1a11;
+}
+.world-space {
+  --bar: #2f6fb0;
+  --sky: #101d3c;
+  --sky-low: #2f5f86;
+  --orb: #f28d5e;
+  --far: #356a8c;
+  --mid: #1e4567;
+  --near: #0a142b;
+  --obj: #e4edf2;
+  --obj2: #7f9db2;
+  --lit: #18b8a6;
+  --on: #fff;
+}
+.world-rust {
+  --bar: #a8492a;
+  --sky: #e58a4e;
+  --sky-low: #f7c283;
+  --orb: #fdeac4;
+  --far: #bb5a33;
+  --mid: #803726;
+  --near: #26130f;
+  --obj: #35190f;
+  --obj2: #562a1e;
+  --lit: #ffd27a;
+  --on: #2b120b;
+}
+.world-mesa {
+  --bar: #c9663f;
+  --sky: #f5b386;
+  --sky-low: #fde2ba;
+  --orb: #fff4d8;
+  --far: #e29a6d;
+  --mid: #cf6f48;
+  --near: #6a2822;
+  --obj: #a3432e;
+  --obj2: #b9563a;
+  --lit: #ffe0a3;
+  --on: #4a1711;
+}
+.world-brass {
+  --bar: #96713a;
+  --sky: #dfc596;
+  --sky-low: #f3e6c6;
+  --orb: #c4752a;
+  --far: #bfa274;
+  --mid: #8d744c;
+  --near: #352b1f;
+  --obj: #5e3a20;
+  --obj2: #433526;
+  --lit: #f8c866;
+  --on: #33220f;
+}
+.world-sea {
+  --bar: #1f8b9c;
+  --sky: #a3d9df;
+  --sky-low: #e8f4ea;
+  --orb: #f4b545;
+  --far: #62aeb8;
+  --mid: #2f8494;
+  --near: #0f4657;
+  --obj: #3d2219;
+  --obj2: #fffaf0;
+  --lit: #dd4c31;
+  --on: #0b3441;
+}
+
+/* Snow at night: white ground would glare on the dark interface. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.world-winter, .world-winter-dusk) {
+    --near: #cfdce6;
+  }
+}
+:root[data-theme="dark"] :is(.world-winter, .world-winter-dusk) {
+  --near: #cfdce6;
+}
+
+.scene,
+.stamp-art {
+  width: 100%;
+  background: linear-gradient(var(--sky) 20%, var(--sky-low) 78%);
+}
+.scene-sprite {
+  position: absolute;
+}

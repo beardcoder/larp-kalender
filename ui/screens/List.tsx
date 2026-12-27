@@ -121,6 +121,8 @@ export function ListScreen({ onlyNew }: { onlyNew?: boolean }) {
   const active = activeFilterCount(filters);
   const radiusOn = !!filters.radiusKm && !!origin;
   const hidden = countWithoutLocation(events, filters, origin);
+  // The next event opens the untouched list with a large picture; search and filters give a plain list.
+  const lead = active || filters.q || byDistance ? undefined : visible.find((e) => e.status !== "cancelled")?.id;
 
   const quick = (on: boolean, label: string, toggle: () => void, icon?: Parameters<typeof Icon>[0]["name"]) => (
     <button type="button" class={`chip${on ? " is-on" : ""}`} aria-pressed={on} onClick={toggle}>
@@ -195,14 +197,14 @@ export function ListScreen({ onlyNew }: { onlyNew?: boolean }) {
 
       {!visible.length ? (
         events.length ? (
-          <EmptyState title="Nichts gefunden" seed={3}>
+          <EmptyState title="Nichts gefunden" picture={{ world: "mist", motif: "bare", seed: 3 }}>
             <p>Keine Veranstaltung passt zu deinen Filtern.</p>
             <button type="button" class="btn" onClick={() => ($filters.value = emptyFilters)}>
               Filter zurücksetzen
             </button>
           </EmptyState>
         ) : (
-          <EmptyState title="Noch keine Termine" seed={5}>
+          <EmptyState title="Noch keine Termine" picture={{ world: "spring", motif: "forest", seed: 5 }}>
             <p>Kennst du eine Veranstaltung, die hier fehlt?</p>
             <a class="btn" href="/vorschlagen">
               Veranstaltung vorschlagen
@@ -218,7 +220,7 @@ export function ListScreen({ onlyNew }: { onlyNew?: boolean }) {
             {g.year ? <span class="month-year">{g.year}</span> : null}
             <span class="month-count">{g.events.length}</span>
           </h2>
-          <EventList events={g.events} />
+          <EventList events={g.events} lead={lead} months={byDistance} />
         </section>
       ))}
 

@@ -13,9 +13,10 @@ Live: https://larp.letsbenow.de (not indexed by search engines)
   click for a context menu, bottom sheets that follow the finger and close with the back gesture, a month calendar paged
   by swiping, haptics where the device has them, toasts with undo. On wide screens a sidebar replaces the tab bar and an
   opened event appears beside the list (split view).
-- **Nordic design**: paper and slate instead of white and black, pine green for actions, ochre for "soon", lingonberry
-  for what needs attention, hairlines instead of borders, Schibsted Grotesk and Familjen Grotesk (self-hosted). Every
-  event without an image gets its own generated fjell landscape. Light and dark, following the system or chosen in the app.
+- **Nordic design**: white cards on frost, spruce green for actions, ochre for "soon", falu red for what needs attention,
+  Schibsted Grotesk and Familjen Grotesk (self-hosted). Every event gets a picture in the manner of Nordic travel posters,
+  drawn from its data: the genre picks the motif, genre and season the colours (`ui/components/Scene.tsx`,
+  `ui/styles/scenes.css`). Light and dark, following the system or chosen in the app.
 - **Content**: agenda grouped by month, month calendar, event detail, genre/type/country filters, radius search around a
   postcode/town (`/api/places`, proxied to OpenStreetMap Nominatim with cache and 1 req/s throttle) or the device
   location, sorting by distance, bookmarks, "new since last visit" markers, event suggestion form (lands as draft).
