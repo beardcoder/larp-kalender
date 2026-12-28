@@ -8,11 +8,12 @@ Live: https://larp.letsbenow.de (not indexed by search engines)
 ## Features
 
 - **Public PWA** (German) that behaves like a native app: a stack navigator with push/pop slide transitions and swipe
-  back from the left edge, tab roots that stay mounted (each keeps its scroll position), large titles that collapse into
-  the navigation bar, pull to refresh, swipe a row left to bookmark (or remove, with undo), long press or right
-  click for a context menu, bottom sheets that follow the finger and close with the back gesture, a month calendar paged
-  by swiping, haptics where the device has them, toasts with undo. On wide screens a sidebar replaces the tab bar and an
-  opened event appears beside the list (split view).
+  back from the left edge, tab roots that stay mounted (each keeps its scroll position), large titles that collapse
+  into the navigation bar, pull to refresh, swipe a row left to bookmark (or remove, with undo) and right for calendar
+  and sharing, swipe an event sideways for the next one of the list it came from, swipe back from anywhere on other
+  pages, slide along the tab bar, long press or right click for a context menu, bottom sheets that follow the finger
+  and close with the back gesture, a month calendar paged by swiping, haptics where the device has them, toasts with
+  undo. On wide screens a sidebar replaces the tab bar and an opened event appears beside the list (split view).
 - **Nordic design**: white cards on frost, spruce green for actions, ochre for "soon", falu red for what needs attention,
   Schibsted Grotesk and Familjen Grotesk (self-hosted). Every event gets a picture in the manner of Nordic travel posters,
   drawn from its data: the genre picks the motif, genre and season the colours (`ui/components/Scene.tsx`,
@@ -76,9 +77,10 @@ it. The backend uses the data router: loaders fetch from `/admin/api` before a p
 have the page's data loaded again.
 
 Everything that moves is a Motion value. The gestures (`ui/lib/motion.ts`) write to it directly, so following a finger
-never re-renders; letting go hands its speed to a spring. The app stays clear of Motion's `drag` and `layout` props, whose
-code loads on demand; the backend uses `layoutId`. `.claude/skills/motion` and `.mcp.json` bring Motion's own guidance to
-Claude Code.
+never re-renders; letting go hands its speed to a spring. Of elements inside each other, the innermost one that wants a
+swipe gets it. Pages beside each other (events, months) share one strip (`ui/lib/strip.ts`). The app stays clear of
+Motion's `drag` and `layout` props, whose code loads on demand; the backend uses `layoutId`. `.claude/skills/motion` and
+`.mcp.json` bring Motion's own guidance to Claude Code.
 
 Forms of other sites are refused (`hono/csrf`); the JSON calls carry the session cookie (`SameSite=Lax`).
 

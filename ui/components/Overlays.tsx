@@ -120,7 +120,7 @@ function Sheet({ o }: { o: Extract<Overlay, { kind: "sheet" }> }) {
       void glide(shown, 1, FADE);
     },
   };
-  const swipe = useSwipe({ axis: "y", direction: 1, ...pull });
+  const swipe = useSwipe({ axis: "y", takes: (d) => d > 0, ...pull });
   const latest = useRef(pull);
   latest.current = pull;
   useEffect(

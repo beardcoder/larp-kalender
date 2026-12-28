@@ -74,8 +74,8 @@ interface SwipeHandlers {
   axis: "x" | "y";
   /** Whether this press may become the swipe at all (where it started, what is open …). */
   accepts?: (e: PointerEvent<HTMLElement>) => boolean;
-  /** Only this direction starts the swipe. */
-  direction?: 1 | -1;
+  /** Asked once the finger moves along the axis: whether this element wants a swipe in this direction. */
+  takes?: (direction: 1 | -1, e: PointerEvent<HTMLElement>) => boolean;
   /** Movement along the axis since the swipe took hold. */
   onMove: (distance: number) => void;
   /** Released: distance in px and speed in px/s. `cancelled` when the browser took the gesture over. */
@@ -85,12 +85,15 @@ interface SwipeHandlers {
 /** Movement needed before the axis is decided. */
 const SLOP = 9;
 
+/** The finger that already swipes something: of elements inside each other, the innermost that wants it gets it. */
+let taken: number | null = null;
+
 /**
  * Handlers for an element that follows the finger along one axis and leaves the other one to scrolling (it needs the
  * matching `touch-action`). They write motion values, so nothing renders while the finger moves; the mouse is left
  * out, and a click right after a swipe is swallowed, so links do not open.
  */
-export function useSwipe({ axis, accepts, direction, onMove, onEnd }: SwipeHandlers) {
+export function useSwipe({ axis, accepts, takes, onMove, onEnd }: SwipeHandlers) {
   const s = useRef({ phase: "off" as "off" | "waiting" | "swiping", x: 0, y: 0, distance: 0, trail: new Trail(), swallow: false }).current;
   const end = (e: PointerEvent<HTMLElement>) => {
     const swiped = s.phase === "swiping" && e.isPrimary;
@@ -103,6 +106,7 @@ export function useSwipe({ axis, accepts, direction, onMove, onEnd }: SwipeHandl
   return {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (!e.isPrimary) return;
+      taken = null;
       s.phase = e.pointerType !== "mouse" && (!accepts || accepts(e)) ? "waiting" : "off";
       [s.x, s.y] = [e.clientX, e.clientY];
     },
@@ -110,12 +114,14 @@ export function useSwipe({ axis, accepts, direction, onMove, onEnd }: SwipeHandl
       if (s.phase === "off" || !e.isPrimary) return;
       const moved = { x: e.clientX - s.x, y: e.clientY - s.y };
       if (s.phase === "waiting") {
+        if (taken === e.pointerId) return void (s.phase = "off");
         const along = Math.abs(moved[axis]);
         const across = Math.abs(moved[axis === "x" ? "y" : "x"]);
         if (across > SLOP && across > along) return void (s.phase = "off");
         if (along < SLOP || along < across * 1.3) return;
-        if (direction && Math.sign(moved[axis]) !== direction) return void (s.phase = "off");
+        if (takes && !takes(moved[axis] > 0 ? 1 : -1, e)) return void (s.phase = "off");
         s.phase = "swiping";
+        taken = e.pointerId;
         s.trail = new Trail();
         e.currentTarget.setPointerCapture(e.pointerId);
         [s.x, s.y] = [e.clientX, e.clientY]; // no jump when the swipe takes hold

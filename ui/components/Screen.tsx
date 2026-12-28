@@ -6,7 +6,7 @@
  */
 
 import { motion, useMotionValue, useTransform } from "motion/react";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import { haptic } from "../lib/haptics.ts";
 import { followPull, glide, rubber, useArrived } from "../lib/motion.ts";
 import { $scrollTop, back, type TabName } from "../lib/router.ts";
@@ -41,10 +41,12 @@ interface Props {
   /** Content above the large title, full width (detail hero). */
   hero?: ReactNode;
   className?: string;
+  /** For gestures across everything that scrolls. */
+  handlers?: HTMLAttributes<HTMLDivElement>;
   children?: ReactNode;
 }
 
-export function Screen({ title, large, lead, actions, onRefresh, footer, hero, className = "", children }: Props) {
+export function Screen({ title, large, lead, actions, onRefresh, footer, hero, className = "", handlers, children }: Props) {
   const { tab, backLabel, url, top } = useScreen();
   const compact = large === false;
   const inline = !!tab && !compact;
@@ -110,7 +112,7 @@ export function Screen({ title, large, lead, actions, onRefresh, footer, hero, c
         </button>
         <div className="navbar-side navbar-end">{actions}</div>
       </header>
-      <div className="scroller" ref={scroller}>
+      <div className="scroller" ref={scroller} {...handlers}>
         {onRefresh ? (
           <motion.div className={`ptr${busy ? " is-busy" : ""}${armed ? " is-armed" : ""}`} style={{ x: "-50%", y: spinner, opacity: spinnerOpacity }} aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22">
@@ -131,7 +133,7 @@ export function Screen({ title, large, lead, actions, onRefresh, footer, hero, c
         </motion.div>
       </div>
       {footer ? (
-        <motion.div className="screen-footer" initial={arrived ? { y: "100%" } : false} animate={{ y: "0%" }}>
+        <motion.div className="screen-footer" initial={arrived && top ? { y: "100%" } : false} animate={{ y: "0%" }}>
           {footer}
         </motion.div>
       ) : null}

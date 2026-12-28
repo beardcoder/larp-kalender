@@ -1,46 +1,18 @@
 /** Event detail: landscape hero, status, quick actions, facts, description, and a pinned bar for registration. */
 
 import { animate } from "motion/react";
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
-import { addDaysIso, daysBetween, durationDays, formatDate, formatDateRange } from "../../lib/shared/format.ts";
+import { useEffect, useRef, type ReactNode } from "react";
+import { daysBetween, durationDays, formatDate, formatDateRange } from "../../lib/shared/format.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { EVENT_TYPES, GENRES } from "../../lib/shared/vocab.ts";
-import { canRegister, Cover, EmptyState, placeLine, posterClass, shareEvent, StatusLine, toggleFavoriteWithFeedback, toneOf } from "../components/event-bits.tsx";
+import { calendarMenu, canRegister, Cover, EmptyState, placeLine, pointer, posterClass, shareEvent, StatusLine, toggleFavoriteWithFeedback, toneOf } from "../components/event-bits.tsx";
 import { Icon, type IconName } from "../components/Icon.tsx";
-import { openMenu } from "../components/Overlays.tsx";
 import { Scene } from "../components/Scene.tsx";
 import { Screen } from "../components/Screen.tsx";
 import { useData, useEvent } from "../lib/data.ts";
 import { POP, reducedMotion } from "../lib/motion.ts";
 import { $favorites, $position, eventKm, originLabel } from "../lib/state.ts";
 import { useHydrated, useStore } from "../lib/store.ts";
-
-const compact = (iso: string) => iso.replaceAll("-", "");
-
-function calendarLinks(e: LarpEvent, url: string) {
-  const details = [e.summary, e.registrationUrl ? `Anmeldung: ${e.registrationUrl}` : "", url].filter(Boolean).join("\n\n");
-  const location = [e.venue, e.street, [e.postalCode, e.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-  const google = new URLSearchParams({ action: "TEMPLATE", text: e.title, dates: `${compact(e.startDate)}/${compact(addDaysIso(e.endDate, 1))}`, details, location });
-  const outlook = new URLSearchParams({ path: "/calendar/action/compose", rru: "addevent", subject: e.title, startdt: e.startDate, enddt: addDaysIso(e.endDate, 1), allday: "true", body: details, location });
-  return { google: `https://calendar.google.com/calendar/render?${google}`, outlook: `https://outlook.live.com/calendar/0/action/compose?${outlook}` };
-}
-
-const openExternal = (url: string) => void window.open(url, "_blank", "noopener");
-
-function calendarMenu(e: LarpEvent, x: number, y: number): void {
-  const links = calendarLinks(e, `${location.origin}/termin/${e.slug}`);
-  openMenu(
-    "In den Kalender",
-    [
-      { label: "Kalenderdatei (.ics)", icon: "download", run: () => void (location.href = `/termin/${e.slug}/kalender.ics`) },
-      { label: "Google Kalender", icon: "globe", run: () => openExternal(links.google) },
-      { label: "Outlook", icon: "mail", run: () => openExternal(links.outlook) },
-    ],
-    x,
-    y,
-    e.title,
-  );
-}
 
 /** Plain text with paragraphs and clickable links. */
 function RichText({ text }: { text: string }) {
@@ -94,11 +66,6 @@ function Mark({ on }: { on: boolean }) {
     </span>
   );
 }
-
-const pointer = (ev: MouseEvent): [number, number] => {
-  const r = ev.currentTarget.getBoundingClientRect();
-  return [r.left + r.width / 2, r.bottom - 8];
-};
 
 export function DetailScreen({ slug }: { slug: string }) {
   const { today } = useData();
@@ -279,6 +246,7 @@ function Detail({ event: e, today }: { event: LarpEvent; today: string }) {
             Kontakt: <a href={`mailto:${e.contactEmail}`}>{e.contactEmail}</a>
           </>
         ) : null}
+        <span className="swipe-hint">Seitlich wischen blättert durch die Termine.</span>
       </footer>
     </Screen>
   );

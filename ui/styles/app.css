@@ -141,6 +141,11 @@ html.has-viewport-strip {
   position: relative;
   height: 100%;
 }
+/* Events beside each other, while one pages through them (App.tsx). */
+.screen-page {
+  position: absolute;
+  inset: 0;
+}
 .screen-dim {
   position: absolute;
   inset: 0;
@@ -154,8 +159,9 @@ html.has-viewport-strip {
     -1px 0 0 var(--line),
     -16px 0 40px rgb(0 0 0 / 0.14);
 }
-/* Sideways belongs to the swipe back. */
-.is-layer .scroller {
+/* Sideways belongs to the swipes: back, to the next event, to the next month. */
+.is-layer .scroller,
+.cal-screen .scroller {
   touch-action: pan-y pinch-zoom;
 }
 
@@ -328,6 +334,7 @@ html.has-viewport-strip {
   padding: 0 var(--safe-right) var(--safe-bar) var(--safe-left);
   background: var(--bg);
   box-shadow: 0 -1px 0 var(--line);
+  touch-action: pan-y pinch-zoom;
 }
 .tab {
   display: flex;
@@ -1096,6 +1103,40 @@ html.has-viewport-strip {
 .swipe-icon {
   display: grid;
 }
+/* The buttons on the other side, which stay (SwipeItem.tsx knows their width). */
+.swipe-tools {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+}
+.swipe-tools button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  width: 84px;
+  background: var(--fjord);
+  color: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+}
+.swipe-tools button + button {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.swipe-tools button:active {
+  filter: brightness(0.94);
+}
+/* Only where there are fingers to swipe with. */
+.swipe-hint {
+  display: none;
+}
+@media (pointer: coarse) {
+  .swipe-hint {
+    display: block;
+    margin-top: 10px;
+  }
+}
 
 /* =========================================================================================================
    Empty and loading states
@@ -1338,6 +1379,7 @@ html.has-viewport-strip {
   padding: 2px;
   border-radius: 10px;
   background: var(--surface-2);
+  touch-action: pan-y pinch-zoom;
 }
 .segmented-thumb {
   position: absolute;
@@ -1672,7 +1714,6 @@ html.has-viewport-strip {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-1);
-  touch-action: pan-y pinch-zoom;
 }
 .cal-week,
 .cal-grid {
@@ -1687,10 +1728,9 @@ html.has-viewport-strip {
 .cal-grid {
   grid-auto-rows: 64px;
 }
-.cal-grid.is-leaving {
+.cal-grid.is-beside {
   position: absolute;
   inset: 0;
-  pointer-events: none;
 }
 .cal-week span {
   padding: 4px 0 8px;

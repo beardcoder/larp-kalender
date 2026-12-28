@@ -62,6 +62,8 @@ export type Move = "push" | "pop" | "tab" | "replace" | "none";
 
 export interface Nav {
   stack: Stack;
+  /** One per layer. An event that takes the place of another keeps its screen, which pages from one to the other. */
+  ids: string[];
   /** Tabs visited so far with their last URL (e.g. the calendar month); they stay mounted. */
   roots: Partial<Record<TabName, string>>;
   /** How the stack got here, for the screens to move accordingly. */
@@ -86,6 +88,12 @@ function moveBetween(from: Stack, to: Stack): Move {
   if (to.layers.length < from.layers.length && shared === to.layers.length) return "pop";
   return "replace";
 }
+
+const idsOf = (to: Stack, from?: Nav) =>
+  to.layers.map((url, i) => {
+    const before = from?.stack.layers[i];
+    return before && (before === url || (isDetail(before) && isDetail(url))) ? from!.ids[i]! : `${i} ${url}`;
+  });
 
 const urlOf = (l: Location) => l.pathname + l.search;
 
@@ -113,13 +121,14 @@ export function useStack(hydrated: boolean): Nav {
   }, [location, hydrated, url]);
 
   const [entry] = useState(location);
-  const [nav, setNav] = useState<Nav>(() => ({ stack: place, roots: { [tabOf(place.root)!]: place.root }, move: "none" }));
+  const [nav, setNav] = useState<Nav>(() => ({ stack: place, ids: idsOf(place), roots: { [tabOf(place.root)!]: place.root }, move: "none" }));
   let current = nav;
   if (!same(nav.stack, place)) {
     // Nothing moves when hydration only brought back a stack that was there before a reload.
     const still = location === entry || (type === NavigationType.Pop && !ownStep && systemSwipesBack());
     current = {
       stack: { root: place.root, layers: place.layers },
+      ids: idsOf(place, nav),
       roots: { ...nav.roots, [tabOf(place.root)!]: place.root },
       move: still ? "none" : moveBetween(nav.stack, place),
     };

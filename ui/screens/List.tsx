@@ -233,7 +233,7 @@ export function ListScreen({ onlyNew }: { onlyNew?: boolean }) {
               Alle Filter zurücksetzen
             </button>
           ) : (
-            "Nach links wischen zum Merken, lange drücken für mehr."
+            "Nach links wischen zum Merken, nach rechts für Kalender und Teilen. Lange drücken für mehr."
           )}
         </p>
       ) : null}

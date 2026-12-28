@@ -1,24 +1,43 @@
 /** Small controls in the app's style: segmented control, switch, grouped list rows, calendar subscription links. */
 
-import { animate, motion } from "motion/react";
+import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { haptic } from "../lib/haptics.ts";
-import { FADE, reducedMotion, SNAP } from "../lib/motion.ts";
+import { FADE, glide, reducedMotion, SNAP, useSwipe } from "../lib/motion.ts";
 import { useHydrated } from "../lib/store.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { toast } from "./Toasts.tsx";
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   const index = Math.max(options.findIndex(([v]) => v === value), 0);
+  const box = useRef<HTMLDivElement>(null);
+  /** Where the thumb is, counted in options. */
+  const at = useMotionValue(index);
+  const x = useTransform(at, (v) => `${v * 100}%`);
+  const held = useRef(0);
+  useLayoutEffect(() => {
+    if (at.get() !== index) void glide(at, index, SNAP);
+  }, [index]);
+  const within = (v: number) => Math.min(Math.max(v, 0), options.length - 1);
+  const step = () => (box.current!.offsetWidth - 4) / options.length;
+  const swipe = useSwipe({
+    axis: "x",
+    takes: () => ((held.current = at.get()), true),
+    onMove: (d) => at.set(within(held.current + d / step())),
+    onEnd: (d, speed, cancelled) => {
+      // A flick carries the thumb a little further.
+      const to = cancelled ? index : Math.round(within(held.current + (d + speed * 0.12) / step()));
+      if (to === index) return void glide(at, index, SNAP);
+      haptic("light");
+      onChange(options[to]![0]);
+    },
+  });
   return (
-    <div className="segmented" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+    <div ref={box} className="segmented" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }} {...swipe}>
       <motion.span
         className="segmented-thumb"
         aria-hidden="true"
-        style={{ width: `calc((100% - 4px) / ${options.length})` }}
-        initial={false}
-        animate={{ x: `${index * 100}%` }}
-        transition={SNAP}
+        style={{ x, width: `calc((100% - 4px) / ${options.length})` }}
       />
       {options.map(([v, text]) => (
         <button

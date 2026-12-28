@@ -30,7 +30,7 @@ export function FavoritesScreen() {
             <span className="month-count">{list.length}</span>
           </h2>
           <EventList events={list} removable months />
-          <p className="list-foot">Nach links wischen zum Entfernen.</p>
+          <p className="list-foot">Nach links wischen zum Entfernen, nach rechts für Kalender und Teilen.</p>
           <Group title="Im Kalender" foot={account ? "Neu gemerkte Termine erscheinen automatisch in deiner Kalender-App." : undefined}>
             <Row icon="calendar" label="Merkliste abonnieren" href="/mehr/abo?merkliste=1" />
             {!account ? <Row icon="user" label="Anmelden und überall dabeihaben" href="/mehr/konto" /> : null}

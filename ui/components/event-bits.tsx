@@ -1,8 +1,8 @@
 /** Pieces of an event shown across screens: its picture with the date, status, the list card with its gestures, empty states. */
 
 import { animate, AnimatePresence, motion, useMotionValue } from "motion/react";
-import { createContext, memo, useContext, type ReactNode } from "react";
-import { daysBetween, durationDays, formatDateRange, monthShort, parseDate, weekdayShort } from "../../lib/shared/format.ts";
+import { createContext, memo, useContext, type MouseEvent, type ReactNode } from "react";
+import { addDaysIso, daysBetween, durationDays, formatDateRange, monthShort, parseDate, weekdayShort } from "../../lib/shared/format.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { COUNTRIES, EVENT_TYPES, GENRES, REGISTRATION_STATUS } from "../../lib/shared/vocab.ts";
 import { useData } from "../lib/data.ts";
@@ -154,6 +154,40 @@ export function eventMenu(e: LarpEvent, today: string, x: number, y: number): vo
   );
 }
 
+const compact = (iso: string) => iso.replaceAll("-", "");
+
+function calendarLinks(e: LarpEvent, url: string) {
+  const details = [e.summary, e.registrationUrl ? `Anmeldung: ${e.registrationUrl}` : "", url].filter(Boolean).join("\n\n");
+  const location = [e.venue, e.street, [e.postalCode, e.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const google = new URLSearchParams({ action: "TEMPLATE", text: e.title, dates: `${compact(e.startDate)}/${compact(addDaysIso(e.endDate, 1))}`, details, location });
+  const outlook = new URLSearchParams({ path: "/calendar/action/compose", rru: "addevent", subject: e.title, startdt: e.startDate, enddt: addDaysIso(e.endDate, 1), allday: "true", body: details, location });
+  return { google: `https://calendar.google.com/calendar/render?${google}`, outlook: `https://outlook.live.com/calendar/0/action/compose?${outlook}` };
+}
+
+const openExternal = (url: string) => void window.open(url, "_blank", "noopener");
+
+/** Where to put the event: a file for the calendar of the device, or one of the big ones. */
+export function calendarMenu(e: LarpEvent, x: number, y: number): void {
+  const links = calendarLinks(e, `${location.origin}/termin/${e.slug}`);
+  openMenu(
+    "In den Kalender",
+    [
+      { label: "Kalenderdatei (.ics)", icon: "download", run: () => void (location.href = `/termin/${e.slug}/kalender.ics`) },
+      { label: "Google Kalender", icon: "globe", run: () => openExternal(links.google) },
+      { label: "Outlook", icon: "mail", run: () => openExternal(links.outlook) },
+    ],
+    x,
+    y,
+    e.title,
+  );
+}
+
+/** Where a menu opens for a button. */
+export const pointer = (ev: MouseEvent): [number, number] => {
+  const r = ev.currentTarget.getBoundingClientRect();
+  return [r.left + r.width / 2, r.bottom - 8];
+};
+
 /* ---------- list card ---------- */
 
 /** The bookmark on a card: drops in when the event is marked, but not for those the page starts with. */
@@ -216,6 +250,10 @@ const EventRow = memo(function EventRow({ event: e, removable = false, selected 
         toggleFavorite(e.id);
         toast("Von der Merkliste entfernt", { label: "Rückgängig", run: () => toggleFavorite(e.id) });
       }}
+      tools={[
+        { label: "Kalender", icon: "calendar", run: (ev) => calendarMenu(e, ...pointer(ev)) },
+        { label: "Teilen", icon: "share", run: () => void shareEvent(e) },
+      ]}
       row={{
         className: `event-row${lead ? ` is-lead ${posterClass(e)}` : ""}${selected ? " is-selected" : ""}`,
         href: `/termin/${e.slug}`,
