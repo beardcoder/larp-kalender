@@ -4,19 +4,22 @@
  * an opened event appears beside the list (split view). The same tree renders on the server for the first paint.
  */
 
-import { memo, useLayoutEffect, type Child } from "hono/jsx";
-import { computed, signal } from "hono/jsx/signal";
+import { animate, AnimatePresence, motion, MotionConfig, motionValue, useMotionValue, useMotionValueEvent, usePresence, usePresenceData, useTransform, type MotionValue } from "motion/react";
+import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useParams, useRoutes, useSearchParams, type RouteObject } from "react-router";
+import { DialogHost } from "./components/Dialog.tsx";
+import { BesideContext } from "./components/event-bits.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
-import { OverlayHost } from "./components/Overlays.tsx";
+import { $overlay, OverlayHost } from "./components/Overlays.tsx";
 import { monthWorld, Scene, SceneSprite } from "./components/Scene.tsx";
-import { ScreenContext } from "./components/Screen.tsx";
+import { ScreenContext, type ScreenInfo } from "./components/Screen.tsx";
 import { Toasts } from "./components/Toasts.tsx";
-import { $data, $newSince, DataContext, useData, type ViewData } from "./lib/data.ts";
-import { useMount } from "./lib/dom.ts";
-import { EASE_IN, edgeSwipe, tween } from "./lib/gestures.ts";
+import { $data, $newSince, DataContext, useData, type Boot, type ViewData } from "./lib/data.ts";
 import { haptic } from "./lib/haptics.ts";
+import { AWAY, FADE, glide, reducedMotion, SLIDE, SNAP, useSwipe } from "./lib/motion.ts";
 import { $unread } from "./lib/notices.ts";
-import { $nav, $wide, back, isTab, openTab, parse, TABS, TITLES, type Nav, type NavState, type Route, type TabName } from "./lib/router.ts";
+import { $wide, back, isDetail, openTab, pageOf, PAGES, tabOf, TABS, topUrl, useLinks, useStack, type Move, type Nav, type PageName, type TabName } from "./lib/router.ts";
+import { computed, useHydrated, useStore } from "./lib/store.ts";
 import { CalendarScreen } from "./screens/Calendar.tsx";
 import { DetailScreen } from "./screens/Detail.tsx";
 import { FavoritesScreen } from "./screens/Favorites.tsx";
@@ -25,14 +28,8 @@ import { AccountScreen, ExportScreen, MoreScreen, PushScreen, SubscribeScreen } 
 import { NotificationsScreen } from "./screens/Notifications.tsx";
 import { NotFoundScreen, SuggestScreen } from "./screens/Suggest.tsx";
 
-/** What the server knows for its render: the request's data and the stack for its URL. */
-export interface Ssr {
-  data: ViewData;
-  nav: NavState;
-}
-
-/** Browser: the data screens read. Kept as one object until the data changes, so screens re-render only then. */
-const $view = computed<ViewData>(() => ({ ...$data.value, newSince: $newSince.value }));
+/** The data screens read. Kept as one object until the data changes, so screens re-render only then. */
+const $view = computed([$data, $newSince], (data, newSince): ViewData => ({ ...data, newSince }));
 
 const TAB_ICONS: Record<TabName, [IconName, IconName]> = {
   list: ["list", "list"],
@@ -41,106 +38,133 @@ const TAB_ICONS: Record<TabName, [IconName, IconName]> = {
   more: ["more", "more"],
 };
 
-function RouteScreen({ route }: { route: Route }) {
-  switch (route.name) {
-    case "list":
-      return <ListScreen onlyNew={route.onlyNew} />;
-    case "calendar":
-      return <CalendarScreen month={route.month} />;
-    case "favorites":
-      return <FavoritesScreen />;
-    case "more":
-      return <MoreScreen />;
-    case "detail":
-      return <DetailScreen slug={route.slug!} />;
-    case "notifications":
-      return <NotificationsScreen />;
-    case "suggest":
-      return <SuggestScreen url={route.url} />;
-    case "account":
-      return <AccountScreen />;
-    case "subscribe":
-      return <SubscribeScreen url={route.url} />;
-    case "push":
-      return <PushScreen />;
-    case "export":
-      return <ExportScreen />;
-    default:
-      return <NotFoundScreen />;
-  }
+/* ---------- the screens of the pages ---------- */
+
+/** Reads the URL for a screen, which is memoized: it renders again when its part of the URL or the data changes. */
+function fromUrl<P extends object>(Screen: (props: P) => ReactNode, props: (params: Readonly<Record<string, string | undefined>>, query: URLSearchParams) => P) {
+  const Memoized = memo(Screen) as unknown as (props: P) => ReactNode;
+  return function UrlScreen() {
+    return <Memoized {...props(useParams(), useSearchParams()[0])} />;
+  };
 }
+
+const none = () => ({});
+const month = (value: string | null) => (value && /^\d{4}-\d{2}$/.test(value) ? value : undefined);
+
+const SCREENS: Record<PageName, () => ReactNode> = {
+  list: fromUrl(ListScreen, (_, query) => ({ onlyNew: query.get("neu") === "1" })),
+  calendar: fromUrl(CalendarScreen, (_, query) => ({ month: month(query.get("monat")) })),
+  favorites: fromUrl(FavoritesScreen, none),
+  more: fromUrl(MoreScreen, none),
+  detail: fromUrl(DetailScreen, ({ slug }) => ({ slug: slug! })),
+  notifications: fromUrl(NotificationsScreen, none),
+  // What another app shared (share_target of the manifest).
+  suggest: fromUrl(SuggestScreen, (_, query) => ({ title: query.get("title") ?? "", text: query.get("text") ?? "", link: query.get("url") ?? "" })),
+  account: fromUrl(AccountScreen, none),
+  subscribe: fromUrl(SubscribeScreen, (_, query) => ({ favorites: query.get("merkliste") === "1" })),
+  push: fromUrl(PushScreen, none),
+  export: fromUrl(ExportScreen, none),
+  notfound: fromUrl(NotFoundScreen, none),
+};
+
+const ROUTES: RouteObject[] = PAGES.map(({ id, path }) => ({ id, path, Component: SCREENS[id] }));
+
+/** The screen for a URL of the stack, whatever the address bar shows. */
+const RouteScreen = memo(function RouteScreen({ url }: { url: string }) {
+  return useRoutes(ROUTES, url);
+});
 
 /* ---------- navigation chrome ---------- */
 
 function TabBar({ active, hidden }: { active: TabName; hidden: boolean }) {
   return (
-    <nav class={`tabbar${hidden ? " is-hidden" : ""}`} aria-label="Hauptnavigation">
+    <motion.nav
+      className={`tabbar${hidden ? " is-hidden" : ""}`}
+      aria-label="Hauptnavigation"
+      initial={false}
+      animate={{ y: hidden ? "100%" : "0%" }}
+      transition={SLIDE}
+      inert={hidden}
+    >
       {TABS.map((t) => {
-        const on = t.name === active;
+        const on = t.id === active;
         return (
-          <a
-            key={t.name}
+          <motion.a
+            key={t.id}
             href={t.path}
-            class={`tab${on ? " is-on" : ""}`}
+            className={`tab${on ? " is-on" : ""}`}
             aria-current={on ? "page" : undefined}
-            onClick={(e: MouseEvent) => {
+            initial={false}
+            animate="rest"
+            whileTap="press"
+            onClick={(e) => {
               e.preventDefault();
               haptic("light");
-              openTab(t.name);
+              openTab(t.id);
             }}
           >
-            <Icon name={TAB_ICONS[t.name][on ? 1 : 0]} size={26} />
-            <span>{t.label}</span>
-          </a>
+            <motion.span className="tab-icon" variants={{ rest: { scale: 1, y: 0 }, press: { scale: 0.84, y: 1 } }} transition={SNAP}>
+              <Icon name={TAB_ICONS[t.id][on ? 1 : 0]} size={26} />
+            </motion.span>
+            <span>{t.title}</span>
+          </motion.a>
         );
       })}
-    </nav>
+    </motion.nav>
   );
 }
 
 /** Wide screens: a quiet sidebar instead of the tab bar. */
 function Sidebar({ active, unread }: { active: TabName; unread: number }) {
+  const place = TABS.findIndex((t) => t.id === active);
   return (
-    <aside class="sidebar">
-      <a class="brand" href="/" onClick={(e: MouseEvent) => (e.preventDefault(), openTab("list"))}>
-        <span class="brand-mark" aria-hidden="true">
+    <aside className="sidebar">
+      <a className="brand" href="/" onClick={(e) => (e.preventDefault(), openTab("list"))}>
+        <span className="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="30" height="30">
             <path d="M3 24 L11 13 L16 19 L21 11 L29 24 Z" fill="currentColor" />
             <circle cx="23" cy="8" r="3" fill="currentColor" opacity=".55" />
           </svg>
         </span>
-        <span class="brand-name">
+        <span className="brand-name">
           LARP
           <br />
           Kalender
         </span>
       </a>
-      <nav class="side-nav" aria-label="Hauptnavigation">
+      <nav className="side-nav" aria-label="Hauptnavigation">
+        <motion.span
+          className="side-marker"
+          aria-hidden="true"
+          initial={false}
+          animate={{ y: `calc(${place * 100}% + ${place * 2}px)` }}
+          transition={SNAP}
+        />
         {TABS.map((t) => {
-          const on = t.name === active;
+          const on = t.id === active;
           return (
             <a
-              key={t.name}
+              key={t.id}
               href={t.path}
-              class={`side-link${on ? " is-on" : ""}`}
+              className={`side-link${on ? " is-on" : ""}`}
               aria-current={on ? "page" : undefined}
-              onClick={(e: MouseEvent) => {
+              onClick={(e) => {
                 e.preventDefault();
-                openTab(t.name);
+                openTab(t.id);
               }}
             >
-              <Icon name={TAB_ICONS[t.name][on ? 1 : 0]} size={22} />
-              <span>{t.label}</span>
+              <Icon name={TAB_ICONS[t.id][on ? 1 : 0]} size={22} />
+              <span>{t.title}</span>
             </a>
           );
         })}
-        <a class="side-link" href="/benachrichtigungen">
+        <a className="side-link" href="/benachrichtigungen">
           <Icon name="bell" size={22} />
           <span>Mitteilungen</span>
-          {unread ? <span class="side-badge">{unread > 9 ? "9+" : unread}</span> : null}
+          {unread ? <span className="side-badge">{unread > 9 ? "9+" : unread}</span> : null}
         </a>
       </nav>
-      <a class="btn primary side-cta" href="/vorschlagen" aria-label="Veranstaltung vorschlagen">
+      <a className="btn primary side-cta" href="/vorschlagen" aria-label="Veranstaltung vorschlagen">
         <Icon name="plus" size={20} />
         <span>Vorschlagen</span>
       </a>
@@ -152,8 +176,8 @@ function Sidebar({ active, unread }: { active: TabName; unread: number }) {
 function AsideEmpty() {
   const picture = monthWorld(Number(useData().today.slice(5, 7)) - 1);
   return (
-    <div class="aside-empty" aria-hidden="true">
-      <div class={`season world-${picture.world}`}>
+    <div className="aside-empty" aria-hidden="true">
+      <div className={`season world-${picture.world}`}>
         <Scene {...picture} />
         <p>Wähle einen Termin, um ihn hier zu sehen.</p>
       </div>
@@ -166,172 +190,222 @@ const Sprite = memo(SceneSprite);
 
 /* ---------- the stack ---------- */
 
-function ScreenFrame({ url, kind, active, info, children }: { url: string; kind: string; active: boolean; info: { tab?: TabName; backLabel?: string; url?: string }; children: Child }) {
+/** What the screen above does to this one: it moves aside and darkens as far as it is covered (0 to 1). */
+function Pane({ covered, url, tab, backLabel, top }: { covered: MotionValue<number>; url: string } & Omit<ScreenInfo, "url">) {
+  const x = useTransform(covered, [0, 1], ["0%", "-30%"]);
+  const dim = useTransform(covered, [0, 1], [0, 0.12]);
+  const info = useMemo((): ScreenInfo => (tab ? { tab, top } : { backLabel, url, top }), [tab, backLabel, url, top]);
   return (
-    <section class={`screen ${kind}`} data-url={url} hidden={!active} aria-hidden={active ? undefined : "true"}>
-      <ScreenContext.Provider value={info}>{children}</ScreenContext.Provider>
+    <>
+      <motion.div className="screen-pane" style={{ x }}>
+        <ScreenContext.Provider value={info}>
+          <RouteScreen url={url} />
+        </ScreenContext.Provider>
+      </motion.div>
+      <motion.div className="screen-dim" style={{ opacity: dim }} aria-hidden="true" />
+    </>
+  );
+}
+
+interface TabRootProps {
+  tab: TabName;
+  url: string;
+  active: boolean;
+  /** A screen lies over this one. */
+  blocked: boolean;
+  top: boolean;
+  move: Move;
+  covered: MotionValue<number>;
+}
+
+function TabRoot({ tab, url, active, blocked, top, move, covered }: TabRootProps) {
+  const frame = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (active && move === "tab" && !reducedMotion()) void animate(frame.current!, { opacity: [0, 1] }, FADE);
+  }, [active]);
+  return (
+    <section ref={frame} className="screen is-root" data-url={url} hidden={!active} inert={!active || blocked}>
+      <Pane covered={covered} url={url} tab={tab} top={top} />
     </section>
   );
 }
 
-const titleOf = (url: string) => TITLES[parse(url).name];
-
-/** Runs the transition of the last navigation once the DOM shows the new stack. */
-function animate(stage: HTMLElement, nav: Nav, done: () => void): void {
-  const { transition: t, state } = nav;
-  const screens = [...stage.querySelectorAll<HTMLElement>(":scope > .screen:not([hidden])")];
-  const byUrl = (url: string) => screens.find((s) => s.dataset.url === url) ?? null;
-  const wide = $wide.peek();
-  const lane = (url: string) => (wide && parse(url).name === "detail" ? "aside" : "main");
-
-  if (!t.animate || t.kind === "none" || t.kind === "replace") return done();
-
-  if (t.kind === "tab") {
-    const root = byUrl(state.root);
-    if (root) void tween(root, "opacity", "0", "1", 220).then(() => (root.style.opacity = ""));
-    return done();
-  }
-
-  if (t.kind === "push") {
-    const top = state.layers.at(-1)!;
-    const el = byUrl(top);
-    if (!el) return done();
-    if (lane(top) === "aside") {
-      void tween(el, "transform", "translate3d(24px,0,0)", "translate3d(0,0,0)", 300).then(() => (el.style.transform = ""));
-      void tween(el, "opacity", "0", "1", 200).then(() => (el.style.opacity = ""));
-      return done();
-    }
-    const below = state.layers.slice(0, -1).filter((l) => lane(l) === "main").at(-1) ?? state.root;
-    const under = byUrl(below);
-    el.classList.add("is-entering");
-    under?.classList.add("is-covered");
-    void Promise.all([
-      tween(el, "transform", "translate3d(100%,0,0)", "translate3d(0,0,0)", 420),
-      under ? tween(under, "transform", "translate3d(0,0,0)", "translate3d(-30%,0,0)", 420) : null,
-    ]).then(() => {
-      el.classList.remove("is-entering");
-      el.style.transform = "";
-      if (under) {
-        under.classList.remove("is-covered");
-        under.style.transform = "";
-      }
-      done();
-    });
-    return;
-  }
-
-  // pop: the popped screens are still rendered (ghosts) until they slid out
-  const leaving = t.popped.map(byUrl).filter((x): x is HTMLElement => !!x);
-  const topLeaving = leaving.at(-1);
-  if (!topLeaving) return done();
-  if (lane(t.popped.at(-1)!) === "aside") {
-    void tween(topLeaving, "opacity", "1", "0", 160, EASE_IN).then(done);
-    return;
-  }
-  const below = state.layers.filter((l) => lane(l) === "main").at(-1) ?? state.root;
-  const under = byUrl(below);
-  leaving.slice(0, -1).forEach((el) => (el.style.visibility = "hidden"));
-  topLeaving.classList.add("is-leaving");
-  under?.classList.add("is-uncovering");
-  void Promise.all([
-    tween(topLeaving, "transform", topLeaving.style.transform || "translate3d(0,0,0)", "translate3d(100%,0,0)", 340),
-    under ? tween(under, "transform", "translate3d(-30%,0,0)", "translate3d(0,0,0)", 340) : null,
-  ]).then(() => {
-    if (under) {
-      under.classList.remove("is-uncovering");
-      under.style.transform = "";
-    }
-    done();
-  });
+/** What happened to the stack, for the screens entering and leaving it. */
+interface StackChange {
+  move: Move;
+  /** Number of screens on it now. */
+  height: number;
 }
 
-function Stage({ nav, unread }: { nav: Nav; unread: number }) {
-  const { state, transition } = nav;
-  const rootRoute = parse(state.root);
-  const activeTab = (isTab(rootRoute.name) ? rootRoute.name : "list") as TabName;
+/** Width of the strip along the left edge where a swipe goes back. */
+const EDGE = 28;
 
-  // Tabs visited in this session stay mounted, each with its last URL (e.g. the calendar month).
-  const roots = signal<Map<TabName, string>>(new Map()).peek();
-  roots.set(activeTab, state.root);
-  const tabs = TABS.filter((t) => roots.has(t.name));
+interface LayerProps {
+  url: string;
+  /** Place in the stack, from 0. */
+  depth: number;
+  backLabel: string;
+  /** Beside the list (split view) instead of over it. */
+  aside: boolean;
+  /** Another screen lies over this one. */
+  blocked: boolean;
+  top: boolean;
+  covered: MotionValue<number>;
+  below: MotionValue<number>;
+}
 
-  // Screens that were popped stay on stage until their exit animation finished.
-  const settled = signal(0);
-  const popping = transition.kind === "pop" && transition.animate && settled.value !== nav.seq;
-  const layers = popping ? [...state.layers, ...transition.popped] : state.layers;
-  const top = state.layers.at(-1);
-  const topRoute = top ? parse(top) : null;
+/** A pushed screen: slides in from the right, follows a swipe from the left edge and takes the screen below with it. */
+function Layer({ url, depth, backLabel, aside, blocked, top, covered, below }: LayerProps) {
+  const frame = useRef<HTMLElement>(null);
+  const [present, remove] = usePresence();
+  // Not a prop: a screen on its way out keeps the props it had.
+  const { move, height } = usePresenceData() as StackChange;
+  /** 0 = in place, 1 = off to the right. */
+  const out = useMotionValue(0);
+  const x = useTransform(out, [0, 1], ["0%", "100%"]);
+  const opacity = useMotionValue(1);
+  /** The way out that a swipe began. */
+  const leaving = useRef<Promise<void> | null>(null);
+
+  // A screen that took this one's place already moves the screen below.
+  const replaced = () => !present && height > depth;
+  useMotionValueEvent(out, "change", (v) => {
+    if (!aside && !replaced()) below.set(1 - v);
+  });
 
   useLayoutEffect(() => {
-    const stage = document.querySelector<HTMLElement>(".stage");
-    if (!stage) return;
-    animate(stage, nav, () => (settled.value = nav.seq));
-    const title = stage.querySelector(`:scope > .screen[data-url="${CSS.escape(top ?? state.root)}"] .navbar-title`)?.textContent;
-    document.title = title && title !== "Termine" ? `${title} · LARP-Kalender` : "LARP-Kalender";
-  }, [nav.seq]);
+    if (present) {
+      if (leaving.current) return void ((leaving.current = null), glide(out, 0));
+      if (move === "push" && !reducedMotion()) {
+        if (aside) {
+          opacity.jump(0);
+          out.jump(0.05);
+          void glide(opacity, 1, FADE);
+        } else out.jump(1);
+        void glide(out, 0);
+      }
+      if (!aside) below.set(1 - out.get());
+      return;
+    }
+    const gone = () => {
+      if (!aside && !replaced()) below.set(0);
+      remove!();
+    };
+    if (leaving.current) void leaving.current.then(gone);
+    // AnimatePresence only listens once this commit is through.
+    else if (move !== "pop" || reducedMotion()) queueMicrotask(gone);
+    else void (aside ? glide(opacity, 0, { duration: 0.15 }) : glide(out, 1, AWAY)).then(gone);
+  }, [present]);
 
-  const mount = useMount<HTMLElement>((stage) =>
-    edgeSwipe(
-      stage,
-      () => {
-        const { state: s } = $nav.peek();
-        const wide = $wide.peek();
-        const main = s.layers.filter((l) => !(wide && parse(l).name === "detail"));
-        const topUrl = s.layers.at(-1);
-        if (!topUrl || (wide && parse(topUrl).name === "detail") || !main.length) return null;
-        const find = (url: string) => stage.querySelector<HTMLElement>(`:scope > .screen[data-url="${CSS.escape(url)}"]`);
-        const el = find(topUrl);
-        return el ? { top: el, under: find(main.at(-2) ?? s.root) } : null;
-      },
-      () => back({ animate: false }),
-    ),
-  );
+  // Resizing between the split view and a single column.
+  useLayoutEffect(() => {
+    if (present) below.set(aside ? 0 : 1 - out.get());
+  }, [aside]);
+
+  const swipe = useSwipe({
+    axis: "x",
+    direction: 1,
+    accepts: (e) => !aside && !blocked && present && !$overlay.get() && e.clientX - frame.current!.getBoundingClientRect().left <= EDGE,
+    onMove: (d) => out.set(Math.min(Math.max(d / frame.current!.offsetWidth, 0), 1)),
+    onEnd: (d, speed, cancelled) => {
+      const leave = !cancelled && (d > frame.current!.offsetWidth * 0.35 || (speed > 450 && d > 40));
+      if (!leave) return void glide(out, 0);
+      haptic("light");
+      leaving.current = glide(out, 1, AWAY);
+      back();
+    },
+  });
 
   return (
-    <div class={`app${topRoute?.name === "detail" ? " has-detail" : ""}${layers.length ? " has-layers" : ""}`}>
-      <Sidebar active={activeTab} unread={unread} />
-      <main class="stage" ref={mount}>
-        {tabs.map((t) => {
-          const url = roots.get(t.name)!;
-          return (
-            <ScreenFrame key={`tab-${t.name}`} url={url} kind="is-root" active={t.name === activeTab} info={{ tab: t.name }}>
-              <RouteScreen route={parse(url)} />
-            </ScreenFrame>
-          );
-        })}
-        {layers.map((url, i) => {
-          const route = parse(url);
-          return (
-            <ScreenFrame
-              key={`layer-${url}`}
-              url={url}
-              kind={`is-layer${route.name === "detail" ? " is-detail" : ""}${i >= state.layers.length ? " is-ghost" : ""}`}
-              active
-              info={{ backLabel: titleOf(i ? layers[i - 1]! : state.root), url }}
-            >
-              <RouteScreen route={route} />
-            </ScreenFrame>
-          );
-        })}
-        <AsideEmpty />
-      </main>
-      <TabBar active={activeTab} hidden={topRoute?.name === "detail"} />
-    </div>
+    <motion.section
+      ref={frame}
+      className={`screen is-layer${isDetail(url) ? " is-detail" : ""}`}
+      data-url={url}
+      style={{ x, opacity }}
+      // On its way out it no longer catches taps meant for the screen below.
+      inert={blocked || !present}
+      {...swipe}
+    >
+      <Pane covered={covered} url={url} backLabel={backLabel} top={top} />
+    </motion.section>
   );
 }
 
-const NO_TRANSITION = { kind: "none", animate: false, popped: [] } as const;
+/** One value per depth of the stack (0 = the tab root): how far the screen there is covered by the one above. */
+function useCovers(): (depth: number) => MotionValue<number> {
+  const values = useRef<MotionValue<number>[]>([]);
+  return (depth) => (values.current[depth] ??= motionValue(0));
+}
 
-export function App({ ssr }: { ssr?: Ssr }) {
-  const data = ssr ? ssr.data : $view.value;
-  const nav: Nav = ssr ? { state: ssr.nav, transition: { ...NO_TRANSITION, popped: [] }, seq: 0 } : $nav.value;
-  const unread = ssr ? 0 : $unread.value.size;
+const Stage = memo(function Stage({ nav, unread }: { nav: Nav; unread: number }) {
+  const { stack, roots, move } = nav;
+  const { root, layers } = stack;
+  const wide = useStore($wide);
+  const covers = useCovers();
+  const activeTab = tabOf(root)!;
+  const top = topUrl(stack);
+  const detailOpen = isDetail(top);
+  const change = useMemo((): StackChange => ({ move, height: layers.length }), [move, layers.length]);
+
+  // Screens in the lane of the list; an event beside it covers nothing.
+  const main = layers.filter((l) => !(wide && isDetail(l)));
+
   return (
-    <DataContext.Provider value={data}>
-      <Sprite />
-      <Stage nav={nav} unread={unread} />
-      <OverlayHost />
-      <Toasts />
-    </DataContext.Provider>
+    <div className={`app${detailOpen ? " has-detail" : ""}${layers.length ? " has-layers" : ""}`} inert={!!useStore($overlay)}>
+      <Sidebar active={activeTab} unread={unread} />
+      <main className="stage">
+        <BesideContext.Provider value={wide && detailOpen ? top : undefined}>
+          {TABS.filter((t) => roots[t.id]).map((t) => (
+            <TabRoot
+              key={t.id}
+              tab={t.id}
+              url={roots[t.id]!}
+              active={t.id === activeTab}
+              blocked={main.length > 0}
+              top={t.id === activeTab && !layers.length}
+              move={move}
+              covered={covers(0)}
+            />
+          ))}
+          <AnimatePresence initial={false} custom={change}>
+            {layers.map((url, i) => (
+              <Layer
+                key={`${i} ${url}`}
+                url={url}
+                depth={i}
+                backLabel={pageOf(i ? layers[i - 1]! : root).title}
+                aside={wide && isDetail(url)}
+                blocked={main.includes(url) && main.at(-1) !== url}
+                top={url === top}
+                covered={covers(i + 1)}
+                below={covers(i)}
+              />
+            ))}
+          </AnimatePresence>
+        </BesideContext.Provider>
+        <AsideEmpty />
+      </main>
+      <TabBar active={activeTab} hidden={detailOpen} />
+    </div>
+  );
+});
+
+/** `data` is what the page was rendered with; the first render in the browser repeats it, then the stores lead. */
+export function App({ data }: { data: Boot }) {
+  const hydrated = useHydrated();
+  const live = useStore($view);
+  const view = useMemo((): ViewData => (hydrated ? live : { ...data, newSince: null }), [hydrated, live, data]);
+  const nav = useStack(hydrated);
+  useLinks();
+  return (
+    <MotionConfig reducedMotion="user" transition={SLIDE}>
+      <DataContext.Provider value={view}>
+        <Sprite />
+        <Stage nav={nav} unread={useStore($unread).size} />
+        <OverlayHost />
+        <Toasts />
+        <DialogHost />
+      </DataContext.Provider>
+    </MotionConfig>
   );
 }

@@ -7,6 +7,8 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { LAUNCH_SCREENS, launchFile, type Scheme } from "../lib/shared/launch.ts";
 import { THEME_COLORS } from "../lib/shared/theme.ts";
 import { Scene, SceneSprite } from "../ui/components/Scene.tsx";
@@ -81,7 +83,7 @@ h1{margin:12px 0 0;font:700 112px/.96 D;letter-spacing:-.04em}
 p{margin:24px 0 0;font:600 30px T}
 ${readFileSync(join(root, "ui/styles/scenes.css"), "utf8")}
 </style></head><body>
-${SceneSprite()}${Scene({ world: "summer", motif: "castle", seed: 8, sun: [352, 82, 25] })}
+${renderToStaticMarkup(createElement(SceneSprite))}${renderToStaticMarkup(createElement(Scene, { world: "summer", motif: "castle", seed: 8, sun: [352, 82, 25] }))}
 <div class="text world-summer"><div class="kicker">LARP-Kalender</div><h1>Alle Termine.<br>Ein Kalender.</h1><p>Mit Anmeldelinks und Fristen</p></div>
 </body></html>`;
 

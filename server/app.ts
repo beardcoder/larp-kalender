@@ -15,7 +15,7 @@ import { getApp } from "../lib/server/app.ts";
 import { THEME_COLORS } from "../lib/shared/theme.ts";
 import pkg from "../package.json" with { type: "json" };
 import { DIST } from "./assets.ts";
-import { admin } from "./admin/routes.tsx";
+import { admin } from "./admin/shell.tsx";
 import { appPages, renderApp } from "./pages/app.tsx";
 import { api } from "./routes/api.ts";
 import { integrations } from "./routes/integrations.ts";
@@ -56,7 +56,7 @@ for (const path of ["/api/events", "/api/events/*", "/kalender.ics", "/termin/:s
 app.use(compress());
 
 /**
- * Forms (admin backend, OAuth consent) must come from this site. JSON requests cannot be sent cross-site without
+ * Forms (OAuth consent) must come from this site. JSON requests cannot be sent cross-site without
  * CORS, which this server does not allow for them, so the middleware checks only form submissions.
  */
 // Forms posted by a browser must come from this site. Endpoints for other servers authenticate with tokens or
@@ -153,7 +153,7 @@ app.route("/", integrations);
 app.route("/admin", admin);
 app.route("/", appPages);
 
-const isApi = (c: Context) => c.req.path.startsWith("/api/") || c.req.path === "/mcp" || c.req.path.startsWith("/oauth/");
+const isApi = (c: Context) => /^\/(?:admin\/)?api\//.test(c.req.path) || c.req.path === "/mcp" || c.req.path.startsWith("/oauth/");
 
 app.notFound((c) => (isApi(c) ? c.json({ error: "Nicht gefunden." }, 404) : c.req.method === "GET" ? renderApp(c, 404) : c.text("Nicht gefunden.", 404)));
 

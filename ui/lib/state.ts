@@ -3,13 +3,13 @@
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import type { Genre } from "../../lib/shared/vocab.ts";
 import { THEME_COLORS } from "../../lib/shared/theme.ts";
-import { persisted, update } from "./store.ts";
+import { persisted } from "./store.ts";
 
 export const $favorites = persisted<number[]>("lk.favorites", []);
 
 export function toggleFavorite(id: number): boolean {
-  const has = $favorites.peek().includes(id);
-  update($favorites, (f) => (has ? f.filter((x) => x !== id) : [...f, id]));
+  const has = $favorites.get().includes(id);
+  $favorites.set((f) => (has ? f.filter((x) => x !== id) : [...f, id]));
   return !has;
 }
 
@@ -54,12 +54,12 @@ export function requestPosition(): Promise<boolean> {
     if (!("geolocation" in navigator)) return resolve(false);
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        $position.value = {
+        $position.set({
           lat: Math.round(p.coords.latitude * 100) / 100,
           lng: Math.round(p.coords.longitude * 100) / 100,
           label: "Mein Standort",
           source: "device",
-        };
+        });
         resolve(true);
       },
       () => resolve(false),

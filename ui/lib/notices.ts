@@ -4,12 +4,11 @@
  * dismissed entries are stored, on the device, and pruned once they leave the feed.
  */
 
-import { computed, effect } from "hono/jsx/signal";
 import { reminderFor, type ReminderKind } from "../../lib/shared/reminders.ts";
 import type { AppData } from "../../lib/shared/types.ts";
 import { $data, useData } from "./data.ts";
 import { $favorites } from "./state.ts";
-import { persisted, update } from "./store.ts";
+import { computed, persisted, useStore } from "./store.ts";
 
 export interface Notice {
   id: string;
@@ -61,40 +60,40 @@ function unreadOf(ids: string[], seen: Seen, dismissed: string[]): Set<string> {
 
 /** Notices for the current data (from the page on the server, from `$data` in the browser) and the unread ones. */
 export function useNotices() {
-  const all = collect(useData(), $favorites.value);
-  const dismissed = $dismissed.value;
+  const all = collect(useData(), useStore($favorites));
+  const dismissed = useStore($dismissed);
   const hidden = new Set(dismissed);
   const visible = (n: Notice) => !hidden.has(n.id);
-  return { reminders: all.reminders.filter(visible), activity: all.items.filter(visible), unread: unreadOf(all.ids, $seen.value, dismissed) };
+  return { reminders: all.reminders.filter(visible), activity: all.items.filter(visible), unread: unreadOf(all.ids, useStore($seen), dismissed) };
 }
 
 /** Browser only: ids of unread notices for the current data. */
-export const $unread = computed(() => unreadOf(collect($data.value, $favorites.value).ids, $seen.value, $dismissed.value));
+export const $unread = computed([$data, $favorites, $seen, $dismissed], (data, favorites, seen, dismissed) => unreadOf(collect(data, favorites).ids, seen, dismissed));
 
 /**
  * Browser only: seeds the seen list on the first visit, forgets ids that left the feed (so local storage stays
  * tiny) and keeps the unread count on the app icon.
  */
 export function startNotices(): void {
-  effect(() => {
-    const { ids } = collect($data.value, $favorites.value);
-    const seen = $seen.value;
-    const dismissed = $dismissed.value;
-    if (!seen.seeded) return void ($seen.value = { seeded: true, ids });
+  const tidy = () => {
+    const { ids } = collect($data.get(), $favorites.get());
+    if (!$seen.get().seeded) return $seen.set({ seeded: true, ids });
     const current = new Set(ids);
-    if (seen.ids.some((id) => !current.has(id))) $seen.value = { seeded: true, ids: seen.ids.filter((id) => current.has(id)) };
-    if (dismissed.some((id) => !current.has(id))) $dismissed.value = dismissed.filter((id) => current.has(id));
-    setAppBadge(unreadOf(ids, seen, dismissed).size);
-  });
+    if ($seen.get().ids.some((id) => !current.has(id))) $seen.set((s) => ({ seeded: true, ids: s.ids.filter((id) => current.has(id)) }));
+    if ($dismissed.get().some((id) => !current.has(id))) $dismissed.set((d) => d.filter((id) => current.has(id)));
+    setAppBadge($unread.get().size);
+  };
+  $unread.subscribe(tidy);
+  tidy();
 }
 
 export function dismiss(ids: string[]): void {
-  update($seen, (s) => ({ ...s, ids: [...new Set([...s.ids, ...ids])] }));
-  update($dismissed, (d) => [...new Set([...d, ...ids])]);
+  $seen.set((s) => ({ ...s, ids: [...new Set([...s.ids, ...ids])] }));
+  $dismissed.set((d) => [...new Set([...d, ...ids])]);
 }
 
 export function markSeen(ids: string[]): void {
-  update($seen, (s) => ({ seeded: true, ids: [...new Set([...s.ids, ...ids])] }));
+  $seen.set((s) => ({ seeded: true, ids: [...new Set([...s.ids, ...ids])] }));
 }
 
 /** Unread count on the app icon (Badging API, where supported). */

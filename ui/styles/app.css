@@ -12,6 +12,7 @@
 
 @import "./base.css";
 @import "./scenes.css";
+@import "./dialog.css";
 
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
@@ -135,47 +136,27 @@ html.has-viewport-strip {
   }
 }
 
-/* dimming of the screen below a pushed one */
-.screen::after {
-  content: "";
+/* What moves: the screen below a pushed one shifts and darkens (App.tsx), its frame stays. */
+.screen-pane {
+  position: relative;
+  height: 100%;
+}
+.screen-dim {
   position: absolute;
   inset: 0;
   z-index: 50;
   background: #000;
-  opacity: 0;
   pointer-events: none;
 }
-.screen.is-covered::after {
-  animation: dim-in 0.42s var(--ease) forwards;
-}
-.screen.is-uncovering::after {
-  opacity: var(--dim, 0);
-}
-.screen.is-uncovering:not([style*="--dim"])::after {
-  animation: dim-out 0.34s var(--ease) forwards;
-}
-@keyframes dim-in {
-  to {
-    opacity: 0.12;
-  }
-}
-@keyframes dim-out {
-  from {
-    opacity: 0.12;
-  }
-  to {
-    opacity: 0;
-  }
-}
-.screen.is-layer.is-entering,
-.screen.is-layer.is-leaving,
-.screen.is-layer.is-dragging {
+/* Seen only while the screen moves; at rest the stage cuts it off. */
+.screen.is-layer {
   box-shadow:
     -1px 0 0 var(--line),
-    -16px 0 40px rgb(0 0 0 / calc(0.14 * var(--edge-shadow, 1)));
+    -16px 0 40px rgb(0 0 0 / 0.14);
 }
-.screen.is-ghost {
-  pointer-events: none;
+/* Sideways belongs to the swipe back. */
+.is-layer .scroller {
+  touch-action: pan-y pinch-zoom;
 }
 
 .scroller {
@@ -347,11 +328,6 @@ html.has-viewport-strip {
   padding: 0 var(--safe-right) var(--safe-bar) var(--safe-left);
   background: var(--bg);
   box-shadow: 0 -1px 0 var(--line);
-  transition: transform 0.38s var(--ease);
-}
-.tabbar.is-hidden {
-  transform: translate3d(0, 100%, 0);
-  pointer-events: none;
 }
 .tab {
   display: flex;
@@ -369,11 +345,8 @@ html.has-viewport-strip {
   text-decoration: none;
   transition: color 0.2s;
 }
-.tab svg {
-  transition: transform 0.25s var(--spring);
-}
-.tab:active svg {
-  transform: scale(0.88);
+.tab-icon {
+  display: grid;
 }
 .tab.is-on {
   color: var(--accent);
@@ -405,6 +378,7 @@ html.has-viewport-strip {
   text-transform: uppercase;
 }
 .side-nav {
+  position: relative;
   display: grid;
   gap: 2px;
   width: 100%;
@@ -427,9 +401,17 @@ html.has-viewport-strip {
   color: var(--ink);
 }
 .side-link.is-on {
-  background: var(--surface);
+  background: none;
   color: var(--ink);
   font-weight: 600;
+}
+/* Slides behind the links, over the first of the equally tall rows. */
+.side-marker {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
+  border-radius: 12px;
+  background: var(--surface);
   box-shadow:
     inset 0 0 0 1px var(--line),
     var(--shadow-1);
@@ -551,25 +533,17 @@ html.has-viewport-strip {
   background: var(--surface);
   box-shadow: var(--shadow-1);
   color: var(--accent);
-  opacity: 0;
-  transform: translate3d(-50%, -40px, 0);
   pointer-events: none;
 }
 .ptr svg {
   transform: rotate(-90deg);
+  transition: scale 0.2s var(--spring);
 }
-.ptr circle {
-  stroke-dasharray: calc(var(--pull, 0) * 82) 100;
-  transition: stroke-dasharray 0.12s;
-}
-.ptr.is-armed circle {
-  stroke-dasharray: 82 100;
+.ptr.is-armed svg {
+  scale: 1.18;
 }
 .ptr.is-busy svg {
   animation: spin 0.8s linear infinite;
-}
-.ptr.is-busy circle {
-  stroke-dasharray: 64 100;
 }
 @keyframes spin {
   from {
@@ -810,19 +784,13 @@ html.has-viewport-strip {
   background: var(--surface);
   color: inherit;
   text-decoration: none;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   -webkit-touch-callout: none;
   user-select: none;
-  transition:
-    background-color 0.2s,
-    transform 0.2s var(--ease);
+  transition: background-color 0.2s;
 }
-.event-row:active,
-.event-row.is-pressing {
+.event-row:active {
   background: color-mix(in oklab, var(--surface-2) 50%, var(--surface));
-}
-.event-row.is-pressing {
-  transform: scale(0.985);
 }
 @media (hover: hover) {
   .event-item {
@@ -923,6 +891,7 @@ html.has-viewport-strip {
 }
 /* A ribbon hanging from the top edge of the card. */
 .event-fav {
+  display: grid;
   position: absolute;
   top: -4px;
   right: 12px;
@@ -962,8 +931,7 @@ html.has-viewport-strip {
 .event-row.is-lead {
   grid-template-columns: minmax(0, 1fr);
 }
-.event-row.is-lead:active,
-.event-row.is-lead.is-pressing {
+.event-row.is-lead:active {
   background: color-mix(in srgb, var(--on-ground) 8%, var(--ground));
 }
 .is-lead .cover {
@@ -1120,25 +1088,13 @@ html.has-viewport-strip {
   color: var(--accent-ink);
   font-size: 15px;
   font-weight: 600;
-  visibility: hidden;
 }
 .swipe-action.is-remove {
   background: var(--lingon);
   color: #fff;
 }
-.is-swiping > .swipe-action,
-.is-settling > .swipe-action {
-  visibility: visible;
-}
-.swipe-action svg {
-  transform: scale(calc(0.6 + var(--reveal, 0) * 0.4));
-  transition: transform 0.25s var(--spring);
-}
-.is-armed > .swipe-action svg {
-  transform: scale(1.2);
-}
-.swipe-action span {
-  opacity: var(--reveal, 0);
+.swipe-icon {
+  display: grid;
 }
 
 /* =========================================================================================================
@@ -1379,7 +1335,6 @@ html.has-viewport-strip {
 .segmented {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(var(--n), 1fr);
   padding: 2px;
   border-radius: 10px;
   background: var(--surface-2);
@@ -1389,14 +1344,11 @@ html.has-viewport-strip {
   top: 2px;
   bottom: 2px;
   left: 2px;
-  width: calc((100% - 4px) / var(--n));
   border-radius: 8px;
   background: var(--surface);
   box-shadow:
     0 1px 3px rgb(0 0 0 / 0.1),
     0 0 0 0.5px rgb(0 0 0 / 0.04);
-  transform: translateX(calc(var(--i) * 100%));
-  transition: transform 0.36s var(--ease);
 }
 .segmented button {
   position: relative;
@@ -1668,9 +1620,14 @@ html.has-viewport-strip {
   padding-top: calc(var(--safe-top) + 12px);
 }
 .cal-picture {
+  position: relative;
   height: var(--picture);
   overflow: hidden;
   border-radius: var(--radius-lg);
+}
+.cal-picture > div {
+  position: absolute;
+  inset: 0;
 }
 .cal-picture .scene {
   height: 100%;
@@ -1681,6 +1638,7 @@ html.has-viewport-strip {
   margin-top: calc(-1 * var(--picture));
   padding: 14px 18px;
   color: var(--on);
+  transition: color 0.35s;
 }
 .cal-screen .large-title {
   display: block;
@@ -1714,14 +1672,27 @@ html.has-viewport-strip {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-1);
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
+.cal-week,
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  row-gap: 2px;
 }
-.cal-wd {
+/* Months have four to six weeks: the panel grows and shrinks with them while the pages slide. */
+.cal-pages {
+  position: relative;
+  height: calc(var(--weeks) * 64px);
+}
+.cal-grid {
+  grid-auto-rows: 64px;
+}
+.cal-grid.is-leaving {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cal-week span {
   padding: 4px 0 8px;
   color: var(--ink-3);
   font-size: 12.5px;
@@ -1733,7 +1704,6 @@ html.has-viewport-strip {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  min-height: 56px;
   padding: 3px 0 5px;
   font-variant-numeric: tabular-nums;
 }
@@ -1971,6 +1941,9 @@ html.has-viewport-strip {
   gap: 8px;
   margin-bottom: 24px;
 }
+.mark {
+  display: grid;
+}
 .action {
   display: grid;
   justify-items: center;
@@ -2059,12 +2032,6 @@ html.has-viewport-strip {
   padding: 10px var(--inset) max(10px, var(--safe-bar));
   background: var(--bg);
   box-shadow: 0 -1px 0 var(--line);
-  animation: rise 0.45s var(--ease) both;
-}
-@keyframes rise {
-  from {
-    transform: translate3d(0, 100%, 0);
-  }
 }
 .cta-bar {
   display: flex;
@@ -2121,7 +2088,7 @@ html.has-viewport-strip {
   background: var(--surface);
   color: inherit;
   text-decoration: none;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   -webkit-touch-callout: none;
   transition: background-color 0.2s;
 }
@@ -2283,13 +2250,6 @@ html.has-viewport-strip {
   border-radius: 999px;
   background: var(--lingon);
   color: #fff;
-  animation: pop 0.3s var(--spring);
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
 }
 
 /* =========================================================================================================
@@ -2322,8 +2282,11 @@ html.has-viewport-strip {
   box-shadow: var(--shadow-2);
   outline: 0;
 }
-.sheet-grabber {
+.sheet-handle {
   flex: none;
+  touch-action: none;
+}
+.sheet-grabber {
   width: 38px;
   height: 5px;
   margin: 8px auto 0;
@@ -2332,7 +2295,6 @@ html.has-viewport-strip {
 }
 .sheet-head {
   display: flex;
-  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -2463,11 +2425,14 @@ html.has-viewport-strip {
   position: fixed;
   inset: auto 0 calc(var(--tab-h) + 12px);
   z-index: 200;
-  display: grid;
-  justify-items: center;
-  gap: 8px;
   padding: 0 16px;
   pointer-events: none;
+}
+/* Holds the place of a toast, gap included, and opens and closes it for the others to make room. */
+.toast-slot {
+  display: grid;
+  justify-items: center;
+  align-content: end;
 }
 .app:has(.tabbar.is-hidden) ~ .toasts {
   bottom: calc(var(--foot-h) + 12px);
@@ -2478,6 +2443,7 @@ html.has-viewport-strip {
   gap: 16px;
   max-width: 100%;
   min-height: 46px;
+  margin-top: 8px;
   padding: 10px 10px 10px 18px;
   border-radius: 14px;
   background: var(--ink);
@@ -2485,14 +2451,11 @@ html.has-viewport-strip {
   box-shadow: var(--shadow-2);
   font-size: 15px;
   font-weight: 500;
+  touch-action: none;
   pointer-events: auto;
-  animation: toast-in 0.4s var(--ease) both;
 }
 .toast:not(:has(.toast-action)) {
   padding-right: 18px;
-}
-.toast.is-leaving {
-  animation: toast-out 0.22s var(--ease-in) forwards;
 }
 .toast-action {
   padding: 6px 10px;
@@ -2500,20 +2463,6 @@ html.has-viewport-strip {
   color: color-mix(in oklab, var(--accent) 38%, var(--bg));
   font-weight: 700;
 }
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.96);
-  }
-}
-@keyframes toast-out {
-  to {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.96);
-  }
-}
-
-html:not(.is-ready) .tabbar,
 html:not(.is-ready) .navbar {
   transition: none;
 }
@@ -2645,6 +2594,7 @@ html:not(.is-ready) .navbar {
   }
   .stage > .screen.is-detail {
     z-index: 2;
+    box-shadow: none;
   }
   .aside-empty {
     display: grid;

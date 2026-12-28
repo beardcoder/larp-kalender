@@ -4,71 +4,68 @@
  * app comes back to the foreground.
  */
 
-import { createContext, useContext } from "hono/jsx";
-import { signal } from "hono/jsx/signal";
+import { createContext, useContext, useEffect } from "react";
 import type { Account, AppData, LarpEvent } from "../../lib/shared/types.ts";
+import { call } from "./api.ts";
 import { $favorites, $lastVisit } from "./state.ts";
-import { watch } from "./store.ts";
+import { atom, useStore } from "./store.ts";
 
 export interface ViewData extends AppData {
   /** Events created after this moment are marked "Neu" (previous visit; null on the first visit and on the server). */
   newSince: string | null;
   /** Events outside the upcoming list that were opened directly (past events). */
   extra?: LarpEvent[];
+  /** Time of the server render, while hydrating it: "vor 3 Stunden" must come out the same on both sides. */
+  renderedAt?: number;
 }
 
 /** Boot data embedded in the page: the app data plus an event opened directly that is not in the upcoming list. */
 export interface Boot extends AppData {
   extra?: LarpEvent[];
+  /** Slug of an event page that does not exist. */
+  missing?: string;
+  renderedAt: number;
 }
 
 const EMPTY: AppData = { events: [], activity: [], today: "1970-01-01", account: null };
 
 /** Browser only: the app data, written on boot and by every refresh. The server render passes its data as props. */
-export const $data = signal<AppData>(EMPTY);
-export const $newSince = signal<string | null>(null);
+export const $data = atom<AppData>(EMPTY);
+export const $newSince = atom<string | null>(null);
 /** Browser only: events loaded one by one (opened directly or by a link), by slug; null = not found. */
-export const $extra = signal<Record<string, LarpEvent | null>>({});
+export const $extra = atom<Record<string, LarpEvent | null>>({});
 
-/** Looks an event up by slug; loads it from the server when it is not part of the upcoming list (past events). */
-export function findEvent(data: ViewData, slug: string): LarpEvent | null | undefined {
-  const known = data.events.find((e) => e.slug === slug) ?? data.extra?.find((e) => e.slug === slug);
-  if (known || typeof window === "undefined") return known ?? null;
-  const cached = $extra.value[slug];
-  if (cached !== undefined || loading.has(slug)) return cached;
+const loading = new Set<string>();
+
+function loadEvent(slug: string): void {
+  if (loading.has(slug) || slug in $extra.get()) return;
   loading.add(slug);
   void fetch(`/api/events/${encodeURIComponent(slug)}`)
     .then((r): Promise<{ event: LarpEvent | null }> | { event: null } => (r.ok ? r.json() : { event: null }))
     .catch(() => ({ event: null }))
-    .then(({ event }) => ($extra.value = { ...$extra.peek(), [slug]: event }))
+    .then(({ event }) => $extra.set((x) => ({ ...x, [slug]: event })))
     .finally(() => loading.delete(slug));
-  return undefined;
 }
 
-const loading = new Set<string>();
+/**
+ * An event by slug; loaded from the server when it is not part of the upcoming list (past events).
+ * undefined = still loading, null = there is no such event.
+ */
+export function useEvent(slug: string): LarpEvent | null | undefined {
+  const { events, extra, renderedAt } = useData();
+  const loaded = useStore($extra)[slug];
+  const known = events.find((e) => e.slug === slug) ?? extra?.find((e) => e.slug === slug) ?? loaded;
+  // The server looked everything up already.
+  const missing = known === undefined && renderedAt === undefined;
+  useEffect(() => {
+    if (missing) loadEvent(slug);
+  }, [missing, slug]);
+  return missing ? undefined : (known ?? null);
+}
 
 /** The data screens render: the server's per-request data, or `$data` in the browser (provided by App). */
 export const DataContext = createContext<ViewData>({ events: [], activity: [], today: "1970-01-01", account: null, newSince: null });
 export const useData = () => useContext(DataContext);
-
-export class ApiError extends Error {}
-
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method,
-      headers: body === undefined ? {} : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: "same-origin",
-    });
-  } catch {
-    throw new ApiError("Keine Verbindung. Bitte später erneut versuchen.");
-  }
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new ApiError(data.error ?? "Das hat nicht geklappt. Bitte erneut versuchen.");
-  return data;
-}
 
 let refreshing: Promise<boolean> | null = null;
 
@@ -92,34 +89,36 @@ let syncedFor: string | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Sets the account; on sign-in, bookmarks of the device and of the account are merged once. */
-function setAccount(account: Account | null, data: AppData = $data.peek()): void {
-  $data.value = { ...data, account };
+function setAccount(account: Account | null, data: AppData = $data.get()): void {
+  $data.set({ ...data, account });
   if (!account) {
     syncedFor = null;
     return;
   }
   if (syncedFor === account.email) return;
   syncedFor = account.email;
-  const union = [...new Set([...account.favorites, ...$favorites.peek()])];
-  const local = $favorites.peek();
-  if (union.length !== local.length || union.some((id, i) => id !== local[i])) $favorites.value = union;
+  const union = [...new Set([...account.favorites, ...$favorites.get()])];
+  const local = $favorites.get();
+  if (union.length !== local.length || union.some((id, i) => id !== local[i])) $favorites.set(union);
 }
 
 /** Every bookmark change of a signed-in visitor is saved to the account. */
 export function startFavoriteSync(): void {
-  watch($favorites, (ids) => {
+  $favorites.subscribe(() => {
     if (!syncedFor) return;
+    const ids = $favorites.get();
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void call("PUT", "/api/account/favorites", { ids }).catch(() => undefined), 600);
   });
 }
 
-export function initData({ extra, ...boot }: Boot): void {
-  setAccount(boot.account, boot);
-  if (extra?.length) $extra.value = Object.fromEntries(extra.map((e) => [e.slug, e]));
-  $newSince.value = $lastVisit.peek();
+export function initData({ extra, missing, renderedAt: _, ...data }: Boot): void {
+  setAccount(data.account, data);
+  if (extra?.length) $extra.set(Object.fromEntries(extra.map((e) => [e.slug, e])));
+  if (missing) $extra.set({ [missing]: null });
+  $newSince.set($lastVisit.get());
   // Remember this visit for the "Neu" markers of the next one.
-  setTimeout(() => ($lastVisit.value = new Date().toISOString()), 10_000);
+  setTimeout(() => $lastVisit.set(new Date().toISOString()), 10_000);
 }
 
 type AccountReply = { account: Account | null };
@@ -143,7 +142,7 @@ export async function updateProfile(input: { name: string; password: string; cur
 
 export async function deleteAccount(password: string): Promise<void> {
   await call("POST", "/api/account/delete", { password });
-  $favorites.value = [];
+  $favorites.set([]);
   setAccount(null);
 }
 

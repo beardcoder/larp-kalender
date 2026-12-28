@@ -7,16 +7,18 @@
 
 declare const self: ServiceWorkerGlobalScope;
 
-const VERSION: string = "__VERSION__";
-const PRECACHE: string[] = "__PRECACHE__" as unknown as string[];
-const SHELL = `lk-shell-${VERSION}`;
+/** Filled in by the build. */
+declare const __VERSION__: string;
+declare const __PRECACHE__: string[];
+
+const SHELL = `lk-shell-${__VERSION__}`;
 const PAGES = "lk-pages";
 const OFFLINE_PAGES = ["/", "/kalender", "/merkliste", "/benachrichtigungen", "/mehr"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      await (await caches.open(SHELL)).addAll(PRECACHE);
+      await (await caches.open(SHELL)).addAll(__PRECACHE__);
       // Pages are refreshed on every visit; a failure here must not block the update.
       await (await caches.open(PAGES)).addAll(OFFLINE_PAGES).catch(() => undefined);
       await self.skipWaiting();

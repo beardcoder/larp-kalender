@@ -1,7 +1,7 @@
 /** Web push subscription handling for the PWA. */
 
 import type { Genre } from "../../lib/shared/vocab.ts";
-import { persisted, update } from "./store.ts";
+import { persisted } from "./store.ts";
 import { $favorites } from "./state.ts";
 
 export interface PushPrefs {
@@ -35,7 +35,7 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 }
 
 async function sync(sub: PushSubscription): Promise<void> {
-  const prefs = $pushPrefs.peek();
+  const prefs = $pushPrefs.get();
   const res = await fetch("/api/push/subscribe", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -45,7 +45,7 @@ async function sync(sub: PushSubscription): Promise<void> {
       notifyUpdates: prefs.notifyUpdates !== false,
       reminders: prefs.reminders,
       genres: prefs.genres,
-      favorites: $favorites.peek(),
+      favorites: $favorites.get(),
     }),
   });
   if (!res.ok) throw new Error("Anmeldung für Benachrichtigungen fehlgeschlagen.");
@@ -59,7 +59,7 @@ export async function enablePush(): Promise<void> {
   const sub =
     (await reg.pushManager.getSubscription()) ??
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) }));
-  update($pushPrefs, (p) => ({ ...p, enabled: true }));
+  $pushPrefs.set((p) => ({ ...p, enabled: true }));
   await sync(sub);
 }
 
@@ -73,7 +73,7 @@ export async function disablePush(): Promise<void> {
     }).catch(() => undefined);
     await sub.unsubscribe();
   }
-  update($pushPrefs, (p) => ({ ...p, enabled: false }));
+  $pushPrefs.set((p) => ({ ...p, enabled: false }));
 }
 
 export async function testPush(): Promise<boolean> {
@@ -92,15 +92,15 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 /** Keeps the server-side copy of preferences and bookmarks (for reminders) up to date. */
 export function startPushSync(): void {
   const schedule = () => {
-    if (!$pushPrefs.peek().enabled || !pushSupported()) return;
+    if (!$pushPrefs.get().enabled || !pushSupported()) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(async () => {
       const sub = await currentSubscription().catch(() => null);
       if (sub) await sync(sub).catch(() => undefined);
-      else update($pushPrefs, (p) => ({ ...p, enabled: false }));
+      else $pushPrefs.set((p) => ({ ...p, enabled: false }));
     }, 800);
   };
-  // subscribe() also runs once right away, which covers the initial sync.
+  schedule();
   $favorites.subscribe(schedule);
   $pushPrefs.subscribe(schedule);
 }

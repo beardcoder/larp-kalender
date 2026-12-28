@@ -1,23 +1,32 @@
 /** Small controls in the app's style: segmented control, switch, grouped list rows, calendar subscription links. */
 
-import type { Child } from "hono/jsx";
+import { animate, motion } from "motion/react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { haptic } from "../lib/haptics.ts";
-import { isBrowser } from "../lib/store.ts";
+import { FADE, reducedMotion, SNAP } from "../lib/motion.ts";
+import { useHydrated } from "../lib/store.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { toast } from "./Toasts.tsx";
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   const index = Math.max(options.findIndex(([v]) => v === value), 0);
   return (
-    <div class="segmented" role="radiogroup" aria-label={label} style={{ "--n": String(options.length), "--i": String(index) }}>
-      <span class="segmented-thumb" aria-hidden="true" />
+    <div className="segmented" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+      <motion.span
+        className="segmented-thumb"
+        aria-hidden="true"
+        style={{ width: `calc((100% - 4px) / ${options.length})` }}
+        initial={false}
+        animate={{ x: `${index * 100}%` }}
+        transition={SNAP}
+      />
       {options.map(([v, text]) => (
         <button
           type="button"
           key={v}
           role="radio"
           aria-checked={v === value}
-          class={v === value ? "is-on" : ""}
+          className={v === value ? "is-on" : ""}
           onClick={() => {
             if (v !== value) haptic("light");
             onChange(v);
@@ -30,43 +39,60 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   );
 }
 
-export function Switch({ checked, onChange, children, disabled, hint }: { checked: boolean; onChange: (v: boolean) => void; children: Child; disabled?: boolean; hint?: Child }) {
+export function Switch({ checked, onChange, children, disabled, hint }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean; hint?: ReactNode }) {
   return (
-    <label class={`switch-row${disabled ? " is-disabled" : ""}`}>
-      <span class="switch-text">
+    <label className={`switch-row${disabled ? " is-disabled" : ""}`}>
+      <span className="switch-text">
         <span>{children}</span>
         {hint ? <small>{hint}</small> : null}
       </span>
       <input
         type="checkbox"
         role="switch"
-        class="switch"
+        className="switch"
         checked={checked}
         disabled={disabled}
-        onChange={(e: Event) => {
+        onChange={(e) => {
           haptic("light");
-          onChange((e.target as HTMLInputElement).checked);
+          onChange(e.target.checked);
         }}
       />
     </label>
   );
 }
 
-/** Inset group of rows with hairlines, the basic building block of settings-like screens. */
-export function Group({ title, children, foot }: { title?: string; children: Child; foot?: Child }) {
+/** Content that fades in again once `when` changes, so another selection reads as one (rows are kept, not remounted). */
+export function Refreshed({ when, children, className }: { when: string; children: ReactNode; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const shown = useRef(when);
+  const hydrated = useHydrated();
+  useLayoutEffect(() => {
+    if (shown.current === when) return;
+    shown.current = when;
+    if (hydrated && !reducedMotion()) void animate(box.current!, { opacity: [0.2, 1] }, FADE);
+  }, [when, hydrated]);
   return (
-    <section class="group">
-      {title ? <h2 class="group-title">{title}</h2> : null}
-      <div class="group-body">{children}</div>
-      {foot ? <p class="group-foot">{foot}</p> : null}
+    <div ref={box} className={className}>
+      {children}
+    </div>
+  );
+}
+
+/** Inset group of rows with hairlines, the basic building block of settings-like screens. */
+export function Group({ title, children, foot }: { title?: string; children: ReactNode; foot?: ReactNode }) {
+  return (
+    <section className="group">
+      {title ? <h2 className="group-title">{title}</h2> : null}
+      <div className="group-body">{children}</div>
+      {foot ? <p className="group-foot">{foot}</p> : null}
     </section>
   );
 }
 
 interface RowProps {
   icon?: IconName;
-  label: Child;
-  detail?: Child;
+  label: ReactNode;
+  detail?: ReactNode;
   href?: string;
   onClick?: () => void;
   external?: boolean;
@@ -78,24 +104,24 @@ export function Row({ icon, label, detail, href, onClick, external, download, to
   const inner = (
     <>
       {icon ? (
-        <span class={`row-icon${tone ? ` tone-${tone}` : ""}`} data-icon={icon} aria-hidden="true">
+        <span className={`row-icon${tone ? ` tone-${tone}` : ""}`} data-icon={icon} aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
       ) : null}
-      <span class="row-label">{label}</span>
-      {detail !== undefined ? <span class="row-detail">{detail}</span> : null}
-      {href && !download ? <Icon name={external ? "external" : "chevron"} size={18} class="row-chevron" /> : null}
+      <span className="row-label">{label}</span>
+      {detail !== undefined ? <span className="row-detail">{detail}</span> : null}
+      {href && !download ? <Icon name={external ? "external" : "chevron"} size={18} className="row-chevron" /> : null}
     </>
   );
   const cls = `row${tone ? ` row-${tone}` : ""}`;
   if (href)
     return (
-      <a class={cls} href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} download={download || undefined}>
+      <a className={cls} href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} download={download || undefined}>
         {inner}
       </a>
     );
   return (
-    <button type="button" class={cls} onClick={onClick}>
+    <button type="button" className={cls} onClick={onClick}>
       {inner}
     </button>
   );
@@ -109,7 +135,7 @@ export const copyText = (text: string, done = "Kopiert") =>
 
 /** Subscribe to an iCal feed in common calendar apps. */
 export function SubscribeLinks({ params }: { params: Record<string, string> }) {
-  const origin = isBrowser ? location.origin : "";
+  const origin = useHydrated() ? location.origin : "";
   const qs = new URLSearchParams(params).toString();
   const https = `${origin}/kalender.ics${qs ? `?${qs}` : ""}`;
   const webcal = https.replace(/^https?:/, "webcal:");

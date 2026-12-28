@@ -1,256 +1,222 @@
 /**
- * Navigation like a native app: four tab roots (list, calendar, bookmarks, more) and a stack of pushed screens
- * (event detail, notifications, settings pages) on top. The stack lives in `history.state`, so browser back,
- * Android's back button and reloads all keep working; transitions know whether they push, pop or switch tabs.
+ * Navigation like a native app, on top of React Router: four tab roots (list, calendar, bookmarks, more) and a
+ * stack of pushed screens (event detail, notifications, settings pages) over them.
+ *
+ * The URL is always that of the top screen; the stack below it travels in `location.state`, so browser back,
+ * Android's back button and reloads keep working. `useStack()` turns React Router's location into that stack and
+ * tells how the last navigation moved through it. The functions here navigate from anywhere (menus, notifications).
  */
 
-import { signal } from "hono/jsx/signal";
-import { isBrowser, update } from "./store.ts";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { matchRoutes, NavigationType, useLocation, useNavigate, useNavigationType, type Location, type NavigateFunction } from "react-router";
+import { atom, isBrowser } from "./store.ts";
 
+/** All pages of the app; App.tsx puts the screens to them. The first four are the tabs. */
+export const PAGES = [
+  { id: "list", path: "/", title: "Termine" },
+  { id: "calendar", path: "/kalender", title: "Kalender" },
+  { id: "favorites", path: "/merkliste", title: "Merkliste" },
+  { id: "more", path: "/mehr", title: "Mehr" },
+  { id: "detail", path: "/termin/:slug", title: "Termin" },
+  { id: "notifications", path: "/benachrichtigungen", title: "Mitteilungen" },
+  { id: "suggest", path: "/vorschlagen", title: "Vorschlagen" },
+  { id: "account", path: "/mehr/konto", title: "Konto" },
+  { id: "subscribe", path: "/mehr/abo", title: "Abonnieren" },
+  { id: "push", path: "/mehr/benachrichtigungen", title: "Benachrichtigungen" },
+  { id: "export", path: "/mehr/export", title: "Export" },
+  { id: "notfound", path: "*", title: "Nicht gefunden" },
+] as const;
+
+export type PageName = (typeof PAGES)[number]["id"];
 export type TabName = "list" | "calendar" | "favorites" | "more";
-export type RouteName = TabName | "notifications" | "suggest" | "detail" | "account" | "subscribe" | "push" | "export" | "notfound";
+type Page = (typeof PAGES)[number];
 
-export interface Route {
-  name: RouteName;
-  url: string;
-  slug?: string;
-  month?: string;
-  onlyNew?: boolean;
+export const TABS = PAGES.slice(0, 4) as unknown as { id: TabName; path: string; title: string }[];
+
+export function pageOf(url: string): Page {
+  const [match] = matchRoutes(PAGES as unknown as { id: string; path: string }[], url) ?? [];
+  return PAGES.find((p) => p.id === match?.route.id) ?? PAGES.at(-1)!;
 }
 
-export const TABS: { name: TabName; path: string; label: string }[] = [
-  { name: "list", path: "/", label: "Termine" },
-  { name: "calendar", path: "/kalender", label: "Kalender" },
-  { name: "favorites", path: "/merkliste", label: "Merkliste" },
-  { name: "more", path: "/mehr", label: "Mehr" },
-];
+export const tabOf = (url: string): TabName | undefined => TABS.find((t) => t.id === pageOf(url).id)?.id;
+export const isDetail = (url: string) => pageOf(url).id === "detail";
 
-const LAYERS: Record<string, RouteName> = {
-  "/benachrichtigungen": "notifications",
-  "/vorschlagen": "suggest",
-  "/mehr/konto": "account",
-  "/mehr/abo": "subscribe",
-  "/mehr/benachrichtigungen": "push",
-  "/mehr/export": "export",
-};
+/* ---------- the stack ---------- */
 
-export function parse(url: string): Route {
-  const u = new URL(url, "http://app");
-  const path = u.pathname.replace(/\/+$/, "") || "/";
-  const tab = TABS.find((t) => t.path === path);
-  if (tab) {
-    const month = u.searchParams.get("monat");
-    return {
-      name: tab.name,
-      url,
-      month: month && /^\d{4}-\d{2}$/.test(month) ? month : undefined,
-      onlyNew: u.searchParams.get("neu") === "1",
-    };
-  }
-  const detail = /^\/termin\/([^/]+)$/.exec(path);
-  if (detail) return { name: "detail", url, slug: decodeURIComponent(detail[1]!) };
-  return { name: LAYERS[path] ?? "notfound", url };
-}
-
-export const isTab = (name: RouteName): name is TabName => TABS.some((t) => t.name === name);
-
-/** Titles used for back buttons and the document title. */
-export const TITLES: Record<RouteName, string> = {
-  list: "Termine",
-  calendar: "Kalender",
-  favorites: "Merkliste",
-  more: "Mehr",
-  notifications: "Mitteilungen",
-  suggest: "Vorschlagen",
-  detail: "Termin",
-  account: "Konto",
-  subscribe: "Abonnieren",
-  push: "Benachrichtigungen",
-  export: "Export",
-  notfound: "Nicht gefunden",
-};
-
-export interface NavState {
+export interface Stack {
+  /** URL of the tab at the bottom. */
   root: string;
+  /** URLs of the screens pushed over it. */
   layers: string[];
 }
 
-export interface Transition {
-  kind: "push" | "pop" | "tab" | "replace" | "none";
-  animate: boolean;
-  /** Screens that left the stack (kept on screen for the exit animation). */
-  popped: string[];
+/** What the app keeps in `location.state`. */
+export interface Place extends Stack {
+  /** Entries of the app before this one (0 = opened from outside). */
+  depth: number;
+  /** An open sheet or menu has an entry of its own, so that going back closes it. */
+  overlay?: boolean;
 }
+
+export type Move = "push" | "pop" | "tab" | "replace" | "none";
 
 export interface Nav {
-  state: NavState;
-  transition: Transition;
-  seq: number;
+  stack: Stack;
+  /** Tabs visited so far with their last URL (e.g. the calendar month); they stay mounted. */
+  roots: Partial<Record<TabName, string>>;
+  /** How the stack got here, for the screens to move accordingly. */
+  move: Move;
 }
 
-/** Stack for a URL opened directly (link, reload, notification). */
-export function stateFromUrl(url: string): NavState {
-  const route = parse(url);
-  if (isTab(route.name)) return { root: url, layers: [] };
+export const topUrl = (s: Stack) => s.layers.at(-1) ?? s.root;
+
+/** The stack under a URL opened directly (link, reload, notification). */
+export function stackFor(url: string): Stack {
+  if (tabOf(url)) return { root: url, layers: [] };
   return { root: url.startsWith("/mehr/") ? "/mehr" : "/", layers: [url] };
 }
 
-export const topUrl = (s: NavState) => s.layers.at(-1) ?? s.root;
+const same = (a: Stack, b: Stack) => a.root === b.root && a.layers.length === b.layers.length && a.layers.every((l, i) => l === b.layers[i]);
 
-export const $nav = signal<Nav>({ state: { root: "/", layers: [] }, transition: { kind: "none", animate: false, popped: [] }, seq: 0 });
-
-/** Wide screens show the event detail next to the list (split view) instead of on top of it. */
-export const wideQuery = isBrowser ? matchMedia("(min-width: 1100px)") : null;
-export const $wide = signal(wideQuery?.matches ?? false);
-wideQuery?.addEventListener("change", (e) => ($wide.value = e.matches));
-
-/** Taps on the active tab: scroll that screen to the top. */
-export const $scrollTop = signal({ tab: "" as TabName | "", n: 0 });
-
-interface HistoryState extends NavState {
-  lk: 1;
-  /** Number of app entries before this one (0 = opened from outside). */
-  idx: number;
+function moveBetween(from: Stack, to: Stack): Move {
+  if (from.root !== to.root && tabOf(from.root) !== tabOf(to.root)) return "tab";
+  const kept = to.layers.findIndex((l, i) => from.layers[i] !== l);
+  const shared = kept === -1 ? to.layers.length : kept;
+  if (to.layers.length > from.layers.length && shared === from.layers.length) return "push";
+  if (to.layers.length < from.layers.length && shared === to.layers.length) return "pop";
+  return "replace";
 }
 
-const readHistory = (): HistoryState | null => {
-  const s = history.state as HistoryState | null;
-  return s?.lk === 1 && typeof s.root === "string" && Array.isArray(s.layers) ? s : null;
-};
+const urlOf = (l: Location) => l.pathname + l.search;
 
-let idx = 0;
-let selfBack = false;
-let skipNextAnimation = false;
+/** What the functions below act on; useStack() keeps it up to date. */
+let here: { nav: Nav; place: Place; url: string; go: NavigateFunction };
+/** The app itself stepped back, as opposed to the browser. */
+let ownStep = false;
 
 /** iOS Safari (not installed) animates its own back swipe; a second animation on top would look broken. */
-const systemSwipesBack = () =>
-  isBrowser && /iphone|ipad|ipod/i.test(navigator.userAgent) && !matchMedia("(display-mode: standalone)").matches;
+const systemSwipesBack = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !matchMedia("(display-mode: standalone)").matches;
 
-const reduced = () => isBrowser && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/**
+ * The stack for the current location. `hydrated` is false while the app still repeats the server's render, which
+ * knows only the URL.
+ */
+export function useStack(hydrated: boolean): Nav {
+  const location = useLocation();
+  const type = useNavigationType();
+  const go = useNavigate();
+  const url = urlOf(location);
 
-function classify(prev: NavState, next: NavState): Omit<Transition, "animate"> {
-  if (prev.root !== next.root && parse(prev.root).name !== parse(next.root).name) return { kind: "tab", popped: [] };
-  const common = prev.layers.findIndex((l, i) => next.layers[i] !== l);
-  const shared = common === -1 ? prev.layers.length : common;
-  if (next.layers.length > prev.layers.length && shared === prev.layers.length) return { kind: "push", popped: [] };
-  if (next.layers.length < prev.layers.length && shared === next.layers.length) return { kind: "pop", popped: prev.layers.slice(shared) };
-  return { kind: "replace", popped: [] };
+  const place = useMemo((): Place => {
+    const kept = hydrated ? (location.state as Place | null) : null;
+    return kept && Array.isArray(kept.layers) && topUrl(kept) === url ? kept : { ...stackFor(url), depth: 0 };
+  }, [location, hydrated, url]);
+
+  const [entry] = useState(location);
+  const [nav, setNav] = useState<Nav>(() => ({ stack: place, roots: { [tabOf(place.root)!]: place.root }, move: "none" }));
+  let current = nav;
+  if (!same(nav.stack, place)) {
+    // Nothing moves when hydration only brought back a stack that was there before a reload.
+    const still = location === entry || (type === NavigationType.Pop && !ownStep && systemSwipesBack());
+    current = {
+      stack: { root: place.root, layers: place.layers },
+      roots: { ...nav.roots, [tabOf(place.root)!]: place.root },
+      move: still ? "none" : moveBetween(nav.stack, place),
+    };
+    setNav(current);
+  }
+
+  useLayoutEffect(() => {
+    here = { nav: current, place, url, go };
+    ownStep = false;
+  });
+  return current;
 }
 
-function commit(next: NavState, mode: "push" | "replace", animate = true): void {
-  const prev = $nav.peek();
-  const t = classify(prev.state, next);
-  if (mode === "push") history.pushState({ lk: 1, idx: ++idx, ...next } satisfies HistoryState, "", topUrl(next));
-  else history.replaceState({ lk: 1, idx, ...next } satisfies HistoryState, "", topUrl(next));
-  $nav.value = { state: next, transition: { ...t, animate: animate && !reduced() }, seq: prev.seq + 1 };
+/* ---------- navigating ---------- */
+
+/** Wide screens show the event detail next to the list (split view) instead of on top of it. */
+const wideQuery = isBrowser ? matchMedia("(min-width: 1100px)") : null;
+export const $wide = atom(false);
+if (wideQuery) {
+  $wide.set(wideQuery.matches);
+  wideQuery.addEventListener("change", (e) => $wide.set(e.matches));
+}
+
+/** Taps on the active tab: scroll that screen to the top. */
+export const $scrollTop = atom({ tab: "" as TabName | "", n: 0 });
+const scrollUp = (tab: TabName) => $scrollTop.set((s) => ({ tab, n: s.n + 1 }));
+
+function show(stack: Stack, mode: "push" | "replace"): void {
+  const depth = here.place.depth + (mode === "push" ? 1 : 0);
+  here.go(topUrl(stack), { replace: mode === "replace", state: { root: stack.root, layers: stack.layers, depth } satisfies Place });
 }
 
 /** Opens a URL inside the app: switches tabs, pushes screens, replaces the month of the calendar etc. */
 export function navigate(url: string, opts: { replace?: boolean } = {}): void {
-  const hashLayer = legacyHash(url);
-  if (hashLayer) url = hashLayer;
-  const { state } = $nav.peek();
-  const route = parse(url);
-  if (isTab(route.name)) {
-    const current = parse(state.root);
-    if (current.name === route.name && !state.layers.length) {
-      // Same tab, other parameters (month, ?neu=1): no new history entry.
-      if (url === state.root) return update($scrollTop, (s) => ({ tab: route.name as TabName, n: s.n + 1 }));
-      return commit({ root: url, layers: [] }, "replace");
-    }
-    if (current.name === route.name) return commit({ root: url, layers: [] }, "replace");
-    return commit({ root: url, layers: [] }, opts.replace ? "replace" : "push");
+  const { stack } = here.nav;
+  const { root, layers } = stack;
+  const tab = tabOf(url);
+  if (tab) {
+    if (tabOf(root) !== tab) return show({ root: url, layers: [] }, opts.replace ? "replace" : "push");
+    // Same tab, other parameters (month, ?neu=1): no new history entry.
+    return url === root && !layers.length ? scrollUp(tab) : show({ root: url, layers: [] }, "replace");
   }
-  if (url === topUrl(state)) return;
-  const top = state.layers.at(-1);
-  const topIsDetail = !!top && parse(top).name === "detail";
-  if ($wide.peek() && topIsDetail) {
-    // Split view: another event replaces the one beside the list; other screens close it first.
-    if (route.name === "detail") return commit({ root: state.root, layers: [...state.layers.slice(0, -1), url] }, "replace");
-    return commit({ root: state.root, layers: [...state.layers.slice(0, -1), url] }, "push");
-  }
-  if (opts.replace) return commit({ root: state.root, layers: [...state.layers.slice(0, -1), url] }, "replace");
-  commit({ root: state.root, layers: [...state.layers, url] }, "push");
+  const top = topUrl(stack);
+  if (url === top) return;
+  // Split view: another event replaces the one beside the list; other screens close it first.
+  const besideList = $wide.get() && isDetail(top);
+  const swap = opts.replace || besideList;
+  show({ root, layers: [...(swap ? layers.slice(0, -1) : layers), url] }, opts.replace || (besideList && isDetail(url)) ? "replace" : "push");
 }
 
-/** Leaves the top screen. `animate: false` when a swipe gesture already animated it away. */
-export function back(opts: { animate?: boolean; from?: string } = {}): void {
-  const { state } = $nav.peek();
-  if (!state.layers.length) return;
+/** Leaves the top screen, or the screen `from` and all above it. */
+export function back(from?: string): void {
+  const { root, layers } = here.nav.stack;
+  if (!layers.length) return;
   // Split view: a screen in the main lane goes back while an event is open beside it; both close.
-  const at = opts.from ? state.layers.lastIndexOf(opts.from) : -1;
-  if (at >= 0 && at < state.layers.length - 1) return commit({ root: state.root, layers: state.layers.slice(0, at) }, "replace", opts.animate !== false);
-  const h = readHistory();
-  if (h && h.idx > 0) {
-    // The screen below was opened inside the app: a real history step back keeps forward/back consistent.
-    selfBack = true;
-    skipNextAnimation = opts.animate === false;
-    history.back();
-    return;
-  }
-  commit({ root: state.root, layers: state.layers.slice(0, -1) }, "replace", opts.animate !== false);
+  const at = from ? layers.lastIndexOf(from) : -1;
+  if (at >= 0 && at < layers.length - 1) return show({ root, layers: layers.slice(0, at) }, "replace");
+  // Opened from outside: there is no step back inside the app.
+  if (!here.place.depth) return show({ root, layers: layers.slice(0, -1) }, "replace");
+  ownStep = true;
+  void here.go(-1);
 }
 
 /** Tab bar: switch tabs, or on the active tab go back to its root and then to the top. */
 export function openTab(tab: TabName): void {
-  const { state } = $nav.peek();
-  const path = TABS.find((t) => t.name === tab)!.path;
-  if (parse(state.root).name === tab) {
-    if (state.layers.length) return commit({ root: state.root, layers: [] }, "replace");
-    return update($scrollTop, (s) => ({ tab, n: s.n + 1 }));
-  }
-  // Each tab remembers its last URL (e.g. the calendar month).
-  commit({ root: lastRoots.get(tab) ?? path, layers: [] }, "push");
+  const { stack, roots } = here.nav;
+  if (tabOf(stack.root) !== tab) return show({ root: roots[tab] ?? TABS.find((t) => t.id === tab)!.path, layers: [] }, "push");
+  if (stack.layers.length) show({ root: stack.root, layers: [] }, "replace");
+  else scrollUp(tab);
 }
 
-const lastRoots = new Map<TabName, string>();
-if (isBrowser)
-  $nav.subscribe((nav) => {
-    lastRoots.set(parse(nav.state.root).name as TabName, nav.state.root);
-  });
+/** Adds the history entry of an overlay over the same screen. */
+export const pushOverlay = () => void here.go(here.url, { state: { ...here.nav.stack, depth: here.place.depth + 1, overlay: true } satisfies Place });
+export const popOverlay = () => void here.go(-1);
+export const useOverlayEntry = () => !!(useLocation().state as Place | null)?.overlay;
 
 /** Old links to sections of the "Mehr" page. */
-function legacyHash(url: string): string | null {
-  const [path, hash] = url.split("#");
-  if (path !== "/mehr" || !hash) return null;
-  return { konto: "/mehr/konto", benachrichtigungen: "/mehr/benachrichtigungen", abonnieren: "/mehr/abo" }[hash] ?? null;
-}
+const OLD_SECTIONS: Record<string, string> = { "#konto": "/mehr/konto", "#benachrichtigungen": "/mehr/benachrichtigungen", "#abonnieren": "/mehr/abo" };
 
-/** Handlers that may claim a popstate before the router sees it (overlays). */
-export const popInterceptors: (() => boolean)[] = [];
-
-export function initRouter(): void {
-  const here = location.pathname + location.search;
-  const legacy = legacyHash(here + location.hash);
-  const existing = readHistory();
-  const state = legacy ? stateFromUrl(legacy) : existing && topUrl(existing) === here ? existing : stateFromUrl(here);
-  idx = existing && !legacy ? existing.idx : 0;
-  history.replaceState({ lk: 1, idx, ...state } satisfies HistoryState, "", topUrl(state));
-  $nav.value = { state: { root: state.root, layers: state.layers }, transition: { kind: "none", animate: false, popped: [] }, seq: 1 };
-
-  window.addEventListener("popstate", () => {
-    // An open sheet or menu consumes the back step (Android back button, browser back).
-    if (popInterceptors.some((fn) => fn())) return;
-    const h = readHistory();
-    const next: NavState = h ? { root: h.root, layers: h.layers } : stateFromUrl(location.pathname + location.search);
-    idx = h?.idx ?? 0;
-    const prev = $nav.peek();
-    const t = classify(prev.state, next);
-    const animate = !skipNextAnimation && (selfBack || !systemSwipesBack()) && !reduced();
-    selfBack = false;
-    skipNextAnimation = false;
-    $nav.value = { state: next, transition: { ...t, animate }, seq: prev.seq + 1 };
-  });
-
-  // Internal links navigate inside the app.
-  document.addEventListener("click", (e) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const a = (e.target as Element).closest?.("a");
-    if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download") || "native" in a.dataset) return;
-    const href = a.getAttribute("href");
-    if (!href?.startsWith("/") || href.startsWith("//")) return;
-    if (/^\/(admin|api|oauth|mcp|feed\.xml|kalender\.ics|veranstaltungen\.csv)/.test(href) || /\.(ics|csv|xml)(\?|$)/.test(href)) return;
-    e.preventDefault();
-    navigate(href);
-  });
+/** Internal links navigate inside the app: rows, texts and server-rendered markup alike use plain `<a href>`. */
+export function useLinks(): void {
+  const { pathname, hash } = useLocation();
+  useLayoutEffect(() => {
+    if (pathname === "/mehr" && OLD_SECTIONS[hash]) navigate(OLD_SECTIONS[hash], { replace: true });
+  }, [pathname, hash]);
+  useLayoutEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element).closest?.("a");
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const href = a.getAttribute("href");
+      if (!href?.startsWith("/") || href.startsWith("//")) return;
+      if (/^\/(admin|api|oauth|mcp|feed\.xml|kalender\.ics|veranstaltungen\.csv)/.test(href) || /\.(ics|csv|xml)(\?|$)/.test(href)) return;
+      e.preventDefault();
+      navigate(href);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
 }

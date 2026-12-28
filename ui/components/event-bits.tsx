@@ -1,19 +1,20 @@
 /** Pieces of an event shown across screens: its picture with the date, status, the list card with its gestures, empty states. */
 
-import type { Child } from "hono/jsx";
-import { computed, signal } from "hono/jsx/signal";
+import { animate, AnimatePresence, motion, useMotionValue } from "motion/react";
+import { createContext, memo, useContext, type ReactNode } from "react";
 import { daysBetween, durationDays, formatDateRange, monthShort, parseDate, weekdayShort } from "../../lib/shared/format.ts";
 import type { LarpEvent } from "../../lib/shared/types.ts";
 import { COUNTRIES, EVENT_TYPES, GENRES, REGISTRATION_STATUS } from "../../lib/shared/vocab.ts";
-import { $data, useData } from "../lib/data.ts";
-import { useMount } from "../lib/dom.ts";
-import { longPress, swipeRow } from "../lib/gestures.ts";
+import { useData } from "../lib/data.ts";
 import { haptic } from "../lib/haptics.ts";
-import { $nav, navigate, parse } from "../lib/router.ts";
+import { FADE, glide, SNAP, useArrived, useLongPress } from "../lib/motion.ts";
+import { navigate } from "../lib/router.ts";
 import { $favorites, $position, eventKm, toggleFavorite } from "../lib/state.ts";
+import { atom, useHydrated, useStore } from "../lib/store.ts";
 import { Icon } from "./Icon.tsx";
 import { openMenu } from "./Overlays.tsx";
 import { Scene, StampArt, worldOf, type World } from "./Scene.tsx";
+import { SwipeItem } from "./SwipeItem.tsx";
 import { toast } from "./Toasts.tsx";
 
 export type Tone = "open" | "soon" | "closed" | "past" | "cancelled";
@@ -31,10 +32,10 @@ export function toneOf(e: LarpEvent, today: string): Tone {
 function DatePlate({ event: e, lines }: { event: LarpEvent; lines: "weekday" | "month" | "both" }) {
   const s = parseDate(e.startDate);
   return (
-    <div class="date" aria-hidden="true">
-      <span class="date-small">{lines === "month" ? monthShort(s.getMonth()) : weekdayShort(s.getDay())}</span>
-      <span class="date-day">{s.getDate()}</span>
-      {lines === "both" ? <span class="date-small">{monthShort(s.getMonth())}</span> : null}
+    <div className="date" aria-hidden="true">
+      <span className="date-small">{lines === "month" ? monthShort(s.getMonth()) : weekdayShort(s.getDay())}</span>
+      <span className="date-day">{s.getDate()}</span>
+      {lines === "both" ? <span className="date-small">{monthShort(s.getMonth())}</span> : null}
     </div>
   );
 }
@@ -49,22 +50,33 @@ function whenText(e: LarpEvent, today: string): string {
 }
 
 /** Photos live on the organisers' servers: one that no longer loads gives way to the drawn picture. */
-const $broken = signal<string[]>([]);
+const $broken = atom<string[]>([]);
+const broken = (url: string) => $broken.set((list) => (list.includes(url) ? list : [...list, url]));
 
 /** The large picture of an event with its date: first card of the list, top of the detail screen. */
 export function Cover({ event: e, today }: { event: LarpEvent; today: string }) {
   const world = worldOf(e);
-  const photo = e.imageUrl && !$broken.value.includes(e.imageUrl) ? e.imageUrl : null;
+  const failed = useStore($broken);
+  const photo = e.imageUrl && !failed.includes(e.imageUrl) ? e.imageUrl : null;
   const when = whenText(e, today);
   return (
-    <div class={`cover world-${world.world} tone-${toneOf(e, today)}${photo ? " has-image" : ""}`}>
+    <div className={`cover world-${world.world} tone-${toneOf(e, today)}${photo ? " has-image" : ""}`}>
       {photo ? (
-        <img class="cover-image" src={photo} alt="" loading="lazy" referrerpolicy="no-referrer" onError={() => ($broken.value = [...$broken.value, photo])} />
+        <img
+          className="cover-image"
+          src={photo}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => broken(photo)}
+          // It may have failed before the app was there to hear of it.
+          ref={(img) => void (img?.complete && !img.naturalWidth && img.currentSrc && broken(photo))}
+        />
       ) : (
         <Scene {...world} />
       )}
       <DatePlate event={e} lines="both" />
-      {when ? <span class="cover-when">{when}</span> : null}
+      {when ? <span className="cover-when">{when}</span> : null}
     </div>
   );
 }
@@ -90,10 +102,10 @@ export function StatusLine({ event: e, today }: { event: LarpEvent; today: strin
       extra = deadline === 0 ? "nur noch heute" : `noch ${deadline} ${deadline === 1 ? "Tag" : "Tage"}`;
   }
   return (
-    <span class={`status tone-${tone}`}>
-      <span class="dot" aria-hidden="true" />
+    <span className={`status tone-${tone}`}>
+      <span className="dot" aria-hidden="true" />
       {text}
-      {extra ? <span class="status-extra"> · {extra}</span> : null}
+      {extra ? <span className="status-extra"> · {extra}</span> : null}
     </span>
   );
 }
@@ -126,7 +138,7 @@ export async function shareEvent(e: LarpEvent): Promise<void> {
 }
 
 export function eventMenu(e: LarpEvent, today: string, x: number, y: number): void {
-  const fav = $favorites.peek().includes(e.id);
+  const fav = $favorites.get().includes(e.id);
   openMenu(
     e.title,
     [
@@ -144,6 +156,19 @@ export function eventMenu(e: LarpEvent, today: string, x: number, y: number): vo
 
 /* ---------- list card ---------- */
 
+/** The bookmark on a card: drops in when the event is marked, but not for those the page starts with. */
+function FavMark({ on }: { on: boolean }) {
+  return (
+    <AnimatePresence initial={false} key={String(useHydrated())}>
+      {on ? (
+        <motion.span className="event-fav" initial={{ y: -22, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -22, opacity: 0 }} transition={SNAP}>
+          <Icon name="bookmarkFill" size={20} />
+        </motion.span>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
 interface RowProps {
   event: LarpEvent;
   removable?: boolean;
@@ -154,32 +179,17 @@ interface RowProps {
   months?: boolean;
 }
 
-export function EventRow({ event: e, removable = false, selected = false, lead = false, months = false }: RowProps) {
+const EventRow = memo(function EventRow({ event: e, removable = false, selected = false, lead = false, months = false }: RowProps) {
   const { today, newSince } = useData();
-  const fav = $favorites.value.includes(e.id);
-  const km = eventKm(e, $position.value);
+  const fav = useStore($favorites).includes(e.id);
+  const km = eventKm(e, useStore($position));
   const tone = toneOf(e, today);
-
-  // The row is keyed by the event id: the gestures look the event up when they fire, so they see fresh data.
-  const id = e.id;
-  const current = () => $data.peek().events.find((x) => x.id === id) ?? e;
-  const mount = useMount<HTMLLIElement>((li) => {
-    const row = li.querySelector<HTMLElement>(".event-row")!;
-    const offSwipe = swipeRow(row, li, {
-      removes: removable,
-      onAction: () => {
-        if (removable) {
-          toggleFavorite(id);
-          toast("Von der Merkliste entfernt", { label: "Rückgängig", run: () => toggleFavorite(id) });
-        } else toggleFavoriteWithFeedback(current());
-      },
-    });
-    const offPress = longPress(row, (x, y) => eventMenu(current(), $data.peek().today, x, y));
-    return () => {
-      offSwipe();
-      offPress();
-    };
-  });
+  const scale = useMotionValue(1);
+  const press = useLongPress(
+    (x, y) => eventMenu(e, today, x, y),
+    // Gives way while the finger rests on it, until the menu opens.
+    (down) => void (down ? animate(scale, 0.965, { delay: 0.1, duration: 0.38, ease: "easeOut" }) : glide(scale, 1, SNAP)),
+  );
 
   const days = durationDays(e.startDate, e.endDate);
   const place = placeLine(e);
@@ -195,74 +205,78 @@ export function EventRow({ event: e, removable = false, selected = false, lead =
   const known = e.registrationStatus !== "unknown" || tone === "cancelled" || tone === "past";
 
   return (
-    <li class={`event-item tone-${tone}${removable || fav ? " is-fav" : ""}`} ref={mount}>
-      <div class={`swipe-action${removable ? " is-remove" : ""}`} aria-hidden="true">
-        <Icon name={removable ? "trash" : fav ? "bookmarkFill" : "bookmark"} />
-        <span>{removable || fav ? "Entfernen" : "Merken"}</span>
-      </div>
-      <a
-        class={`event-row${lead ? ` is-lead ${posterClass(e)}` : ""}${selected ? " is-selected" : ""}`}
-        href={`/termin/${e.slug}`}
-        aria-current={selected ? "page" : undefined}
-        aria-label={`${e.title}, ${formatDateRange(e.startDate, e.endDate)}`}
-      >
-        {lead ? (
-          <Cover event={e} today={today} />
-        ) : (
-          <div class={`stamp world-${world.world}`}>
-            <StampArt {...world} />
-            <DatePlate event={e} lines={months ? "month" : "weekday"} />
-          </div>
-        )}
-        <div class="event-main">
-          <h3 class="event-title">
-            <span>{e.title}</span>
-            {newSince && e.createdAt > newSince ? <span class="new-tag">Neu</span> : null}
-          </h3>
-          {meta.length ? (
-            <p class="event-meta">
-              {meta.map((m) => (
-                <span key={m}>{m}</span>
-              ))}
-            </p>
-          ) : null}
-          {known ? (
-            <p class="event-status">
-              <StatusLine event={e} today={today} />
-            </p>
-          ) : null}
+    <SwipeItem
+      className={`event-item tone-${tone}${removable || fav ? " is-fav" : ""}`}
+      icon={removable ? "trash" : fav ? "bookmarkFill" : "bookmark"}
+      label={removable || fav ? "Entfernen" : "Merken"}
+      removes={removable}
+      gap={10}
+      onAction={() => {
+        if (!removable) return toggleFavoriteWithFeedback(e);
+        toggleFavorite(e.id);
+        toast("Von der Merkliste entfernt", { label: "Rückgängig", run: () => toggleFavorite(e.id) });
+      }}
+      row={{
+        className: `event-row${lead ? ` is-lead ${posterClass(e)}` : ""}${selected ? " is-selected" : ""}`,
+        href: `/termin/${e.slug}`,
+        "aria-current": selected ? "page" : undefined,
+        "aria-label": `${e.title}, ${formatDateRange(e.startDate, e.endDate)}`,
+      }}
+      handlers={press}
+      scale={scale}
+    >
+      {lead ? (
+        <Cover event={e} today={today} />
+      ) : (
+        <div className={`stamp world-${world.world}`}>
+          <StampArt {...world} />
+          <DatePlate event={e} lines={months ? "month" : "weekday"} />
         </div>
-        {fav ? <Icon name="bookmarkFill" size={20} class="event-fav" /> : null}
-      </a>
-    </li>
+      )}
+      <div className="event-main">
+        <h3 className="event-title">
+          <span>{e.title}</span>
+          {newSince && e.createdAt > newSince ? <span className="new-tag">Neu</span> : null}
+        </h3>
+        {meta.length ? (
+          <p className="event-meta">
+            {meta.map((m) => (
+              <span key={m}>{m}</span>
+            ))}
+          </p>
+        ) : null}
+        {known ? (
+          <p className="event-status">
+            <StatusLine event={e} today={today} />
+          </p>
+        ) : null}
+      </div>
+      <FavMark on={fav} />
+    </SwipeItem>
   );
-}
-
-/** Split view: the event shown beside the list is highlighted. */
-const $selectedSlug = computed(() => {
-  const top = $nav.value.state.layers.at(-1);
-  return top ? parse(top).slug : undefined;
 });
 
+/** Split view: URL of the event shown beside the list, which highlights it there. */
+export const BesideContext = createContext<string | undefined>(undefined);
+
 export function EventList({ events, removable, lead, months }: { events: LarpEvent[]; removable?: boolean; lead?: number; months?: boolean }) {
-  const selected = $selectedSlug.value;
+  const beside = useContext(BesideContext);
+  const rows = events.map((e) => <EventRow key={e.id} event={e} removable={removable} selected={beside === `/termin/${e.slug}`} lead={e.id === lead} months={months} />);
   return (
-    <ul class="event-list" role="list">
-      {events.map((e) => (
-        <EventRow key={e.id} event={e} removable={removable} selected={e.slug === selected} lead={e.id === lead} months={months} />
-      ))}
+    <ul className="event-list" role="list">
+      {removable ? <AnimatePresence initial={false}>{rows}</AnimatePresence> : rows}
     </ul>
   );
 }
 
 /* ---------- empty states ---------- */
 
-export function EmptyState({ title, children, picture }: { title: string; children?: Child; picture: World }) {
+export function EmptyState({ title, children, picture }: { title: string; children?: ReactNode; picture: World }) {
   return (
-    <div class="empty">
-      <Scene {...picture} class="empty-art" />
+    <motion.div className="empty" initial={useArrived() ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={FADE}>
+      <Scene {...picture} className="empty-art" />
       <h2>{title}</h2>
       {children}
-    </div>
+    </motion.div>
   );
 }

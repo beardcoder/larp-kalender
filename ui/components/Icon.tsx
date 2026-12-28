@@ -43,17 +43,17 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 22, class: cls = "" }: { name: IconName; size?: number; class?: string }) {
+export function Icon({ name, size = 22, className = "" }: { name: IconName; size?: number; className?: string }) {
   const filled = name === "bookmarkFill";
   return (
-    <svg class={`icon ${cls}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <path
         d={PATHS[name]}
         fill={filled ? "currentColor" : "none"}
         stroke="currentColor"
-        stroke-width={1.7}
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );

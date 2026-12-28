@@ -1,6 +1,7 @@
 /* The editorial backend: the same frost, spruce and cards as the app, laid out for desks and long forms. */
 
 @import "./base.css";
+@import "./dialog.css";
 
 body {
   min-height: 100vh;
@@ -57,6 +58,8 @@ body {
 }
 .side-nav a,
 .topnav a {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -77,9 +80,17 @@ body {
 }
 .side-nav a.is-on,
 .topnav a.is-on {
-  background: var(--surface);
+  background: none;
   color: var(--ink);
   font-weight: 600;
+}
+/* Moves from link to link (layoutId). */
+.marker {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 10px;
+  background: var(--surface);
   box-shadow:
     inset 0 0 0 1px var(--line),
     var(--shadow-1);
@@ -116,13 +127,36 @@ body {
 
 .main {
   width: 100%;
+  min-width: 0;
   max-width: 1080px;
   padding: 36px 40px 80px;
+  outline: 0;
+}
+.progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.waiting {
+  padding: 40vh 20px;
+  color: var(--ink-3);
+  text-align: center;
+}
+/* What appears and goes with its height; the shadow of a card inside may show. */
+.reveal {
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
 
 @media (max-width: 860px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .sidebar {
     display: none;
@@ -293,11 +327,16 @@ body {
 }
 .segmented {
   display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 3px;
   border-radius: 11px;
   background: var(--surface-2);
 }
 .segmented a {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -307,12 +346,15 @@ body {
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
 }
 .segmented a.is-on {
-  background: var(--surface);
   color: var(--ink);
   font-weight: 600;
+}
+.segmented .marker {
+  border-radius: 8px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
 }
 .search {
@@ -349,6 +391,7 @@ body {
   grid-template-columns: 150px minmax(0, 1fr) 170px 110px 130px;
   align-items: center;
   gap: 16px;
+  overflow: hidden;
   padding: 12px 18px;
 }
 .event-line + .event-line {
@@ -459,7 +502,15 @@ body {
   .reg {
     grid-column: 1;
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .segmented a {
+    padding: 0 11px;
+  }
+  .search {
+    width: 100%;
   }
   .src {
     display: none;
@@ -513,6 +564,14 @@ body {
 .field textarea:focus,
 .inline-form input:focus {
   box-shadow: inset 0 0 0 2px var(--accent);
+}
+.field.is-wrong :is(input, select, textarea) {
+  box-shadow: inset 0 0 0 1.5px var(--lingon);
+}
+.field-error {
+  color: var(--lingon);
+  font-size: 13px;
+  font-weight: 500;
 }
 .field input:disabled {
   color: var(--ink-3);
@@ -581,6 +640,7 @@ body {
   z-index: 5;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 0 -12px;
   padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
@@ -591,6 +651,13 @@ body {
 }
 .spacer {
   flex: 1;
+}
+.form-bar .reveal {
+  flex-basis: 100%;
+}
+.form-state {
+  color: var(--ink-3);
+  font-size: 14px;
 }
 
 .inline-form {
@@ -661,6 +728,7 @@ pre.prompt {
   padding: 0;
 }
 .item-list.card {
+  margin: 0 0 20px;
   padding: 4px 0;
 }
 .item-list > li {
@@ -669,6 +737,7 @@ pre.prompt {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 16px;
+  overflow: hidden;
   padding: 12px 0;
 }
 .item-list.card > li {
@@ -706,9 +775,11 @@ pre.prompt {
 
 /* ---------- sign-in ---------- */
 
-body.bare {
+.bare {
   display: grid;
   place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
   padding: 24px;
   background:
     radial-gradient(ellipse 80% 60% at 50% 110%, color-mix(in oklab, var(--accent) 22%, transparent), transparent),
@@ -738,34 +809,34 @@ body.bare {
   text-align: center;
 }
 
-/* ---------- toast ---------- */
+/* ---------- toasts ---------- */
 
-.toast {
+.toasts {
   position: fixed;
-  left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  inset: auto 0 calc(20px + env(safe-area-inset-bottom));
   z-index: 100;
+  padding: 0 16px;
+  pointer-events: none;
+}
+/* Clear of the buttons at the bottom of the event form. */
+.shell:has(.form-bar) ~ .toasts {
+  bottom: calc(80px + env(safe-area-inset-bottom));
+}
+/* Holds the place of a toast, gap included, and opens and closes it for the others to make room. */
+.toast-slot {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+}
+.toast {
+  max-width: 100%;
+  margin-top: 8px;
   padding: 12px 18px;
   border-radius: 14px;
   background: color-mix(in oklab, var(--ink) 94%, transparent);
   color: var(--bg);
   box-shadow: var(--shadow-2);
   font-weight: 500;
-  transform: translateX(-50%);
-  animation: toast-in 0.4s var(--ease) both;
-}
-.toast.is-leaving {
-  animation: toast-out 0.25s var(--ease-in) forwards;
-}
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 16px);
-  }
-}
-@keyframes toast-out {
-  to {
-    opacity: 0;
-    transform: translate(-50%, 8px);
-  }
+  touch-action: none;
+  pointer-events: auto;
 }

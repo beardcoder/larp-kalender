@@ -1,15 +1,16 @@
 /**
- * Browser entry: reads the data the page was rendered with, starts the router and renders the app over the
- * server markup. Then the app-wide side effects: theme, bookmark sync, notices, live refresh, service worker.
+ * Browser entry: reads the data the page was rendered with and hydrates the app over the server's markup. Then the
+ * app-wide side effects: theme, bookmark sync, notices, live refresh, service worker.
  */
 
-import { render } from "hono/jsx/dom";
+import { hydrateRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router";
 import { App } from "./App.tsx";
 import { toast } from "./components/Toasts.tsx";
 import { initData, refresh, startFavoriteSync, type Boot } from "./lib/data.ts";
 import { startNotices } from "./lib/notices.ts";
 import { startPushSync } from "./lib/push.ts";
-import { initRouter, navigate } from "./lib/router.ts";
+import { navigate } from "./lib/router.ts";
 import { $theme, applyTheme } from "./lib/state.ts";
 import { watchViewport } from "./lib/viewport.ts";
 
@@ -17,13 +18,20 @@ const bootEl = document.getElementById("boot");
 const boot = JSON.parse(bootEl?.textContent || "{}") as Boot;
 
 initData(boot);
-initRouter();
-render(<App />, document.getElementById("app")!);
+hydrateRoot(
+  document.getElementById("app")!,
+  // Taps answer at once: navigations are not deferred as React transitions.
+  <BrowserRouter useTransitions={false}>
+    <App data={boot} />
+  </BrowserRouter>,
+);
 document.documentElement.classList.add("is-ready");
 watchViewport();
 
-$theme.subscribe(applyTheme);
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme($theme.peek()));
+const theme = () => applyTheme($theme.get());
+theme();
+$theme.subscribe(theme);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
 startFavoriteSync();
 startNotices();
 

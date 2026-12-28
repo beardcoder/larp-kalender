@@ -186,34 +186,112 @@ describe("api", () => {
 });
 
 describe("admin", () => {
-  test("asks for a sign-in and refuses forms from other sites", async () => {
+  /** A call from the backend's own pages: browsers name the origin of everything but GET. */
+  const api = (method: string, path: string, cookie = "", body?: unknown) =>
+    request(`/admin/api${path}`, { method, headers: { cookie, origin: ORIGIN, ...(body !== undefined && { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const signIn = async (email: string, password = "passwort-123") => cookieOf(await api("POST", "/login", "", { email, password }));
+
+  test("pages ask for a sign-in and lead back afterwards, the API answers 401", async () => {
     const res = await request("/admin", { redirect: "manual" });
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("/admin/login");
-    const foreign = await request("/admin/login", form({ email: "a@b.de", password: "passwort-123" }, { origin: "https://evil.example" }));
-    expect(foreign.status).toBe(403);
+    expect((await request("/admin/veranstaltung/1", { redirect: "manual" })).headers.get("location")).toBe("/admin/login?weiter=%2Fveranstaltung%2F1");
+    for (const [method, path] of [["GET", "/me"], ["GET", "/events"], ["PATCH", "/events/1"], ["DELETE", "/events/1"], ["GET", "/connections"], ["POST", "/tokens"], ["GET", "/users"], ["PATCH", "/profile"]] as const)
+      expect((await api(method, path, "", method === "GET" ? undefined : {})).status, `${method} ${path}`).toBe(401);
   });
 
-  test("editors sign in, create and publish an event", async () => {
-    const login = await request("/admin/login", form({ email: "a@b.de", password: "passwort-123" }));
-    expect(login.status).toBe(303);
-    const cookie = cookieOf(login);
+  test("other sites cannot post to the API", async () => {
+    const foreign = { origin: "https://evil.example" };
+    expect((await request("/admin/api/login", form({ email: "a@b.de", password: "passwort-123" }, foreign))).status).toBe(403);
+    // A request without a body passes as a form as well.
+    expect((await request("/admin/api/logout", { method: "POST", headers: foreign })).status).toBe(403);
+    // JSON needs the browser's permission first, and does not get it.
+    const preflight = await request("/admin/api/events", { method: "OPTIONS", headers: { ...foreign, "access-control-request-method": "POST" } });
+    expect(preflight.headers.get("access-control-allow-origin")).toBeNull();
+  });
 
-    const dashboard = await request("/admin", { headers: { cookie } });
-    expect(dashboard.status).toBe(200);
-    expect(await dashboard.text()).toContain("Fjellnacht");
+  test("only staff gets in", async () => {
+    expect((await api("POST", "/login", "", { email: "a@b.de", password: "falsch-falsch" })).status).toBe(401);
+    await createUser(getApp().db, { email: "gast@b.de", name: "Gast", password: "passwort-123", role: "member" });
+    expect((await api("POST", "/login", "", { email: "gast@b.de", password: "passwort-123" })).status).toBe(403);
+    // A member's session from the app does not open the backend either.
+    const member = cookieOf(await request("/api/auth/login", json({ email: "gast@b.de", password: "passwort-123" })));
+    expect(member).toContain("lk_session=");
+    expect((await api("GET", "/events", member)).status).toBe(401);
+    expect((await request("/admin", { headers: { cookie: member }, redirect: "manual" })).status).toBe(303);
+  });
 
-    const created = await request(
-      "/admin/veranstaltung",
-      form({ intent: "save", title: "Runenmarkt", startDate: addDays(today(), 40), status: "draft", city: "Bremen", eventType: "con", registrationStatus: "unknown", country: "DE" }, { cookie }),
-    );
-    expect(created.status).toBe(303);
-    const path = created.headers.get("location")!;
-    expect(path).toMatch(/^\/admin\/veranstaltung\/\d+$/);
-    expect((await request("/api/events")).text()).resolves.not.toContain("Runenmarkt");
+  test("editors sign in, create, publish and delete an event", async () => {
+    const cookie = await signIn("a@b.de");
+    const page = await request("/admin", { headers: { cookie } });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('id="admin"');
+    const list = await (await api("GET", "/events", cookie)).json();
+    expect(list.events.map((e: { title: string }) => e.title)).toContain("Fjellnacht");
 
-    const published = await request(`${path}/veroeffentlichen`, form({}, { cookie }));
-    expect(published.status).toBe(303);
+    const draft = { title: "Runenmarkt", startDate: addDays(today(), 40), endDate: null, status: "draft", city: "Bremen", eventType: "con", registrationStatus: "unknown", country: "DE", genres: [], tags: [] };
+    const created = await api("POST", "/events", cookie, draft);
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()).event;
+    expect((await (await api("GET", "/me", cookie)).json()).drafts).toBe(1);
+    expect(await (await request("/api/events")).text()).not.toContain("Runenmarkt");
+
+    const again = await api("POST", "/events", cookie, draft);
+    expect(again.status).toBe(409);
+    expect((await again.json()).duplicates[0].id).toBe(id);
+
+    expect((await api("PATCH", `/events/${id}`, cookie, { status: "published" })).status).toBe(200);
     expect(await (await request("/api/events")).text()).toContain("Runenmarkt");
+    expect((await api("DELETE", `/events/${id}`, cookie)).status).toBe(200);
+    expect((await api("GET", `/events/${id}`, cookie)).status).toBe(404);
+    expect((await api("PATCH", `/events/${id}`, cookie, {})).status).toBe(404);
+  });
+
+  test("invalid events come back with a message for the field", async () => {
+    const cookie = await signIn("a@b.de");
+    const res = await api("POST", "/events", cookie, { title: "", startDate: "morgen", minAge: "viel" });
+    expect(res.status).toBe(400);
+    expect(Object.keys((await res.json()).fields).toSorted()).toEqual(["minAge", "startDate", "title"]);
+    const dates = await api("PATCH", "/events/1", cookie, { startDate: "2030-05-02", endDate: "2030-05-01" });
+    expect(dates.status).toBe(400);
+    expect((await dates.json()).error).toBeString();
+    expect((await api("POST", "/events", cookie)).status).toBe(400);
+  });
+
+  test("users are for administrators, and nobody locks themselves out", async () => {
+    const cookie = await signIn("a@b.de");
+    const added = await api("POST", "/users", cookie, { name: "Runa", email: "runa@b.de", password: "passwort-123", role: "editor" });
+    const { user } = await added.json();
+    expect((await api("POST", "/users", cookie, { name: "Runa", email: "runa@b.de", password: "passwort-123", role: "editor" })).status).toBe(409);
+    const editor = await signIn("runa@b.de");
+    expect((await api("GET", "/events", editor)).status).toBe(200);
+    for (const [method, path] of [["GET", "/users"], ["POST", "/users"], ["PATCH", `/users/${user.id}`], ["DELETE", `/users/${user.id}`]] as const)
+      expect((await api(method, path, editor, method === "GET" ? undefined : {})).status, `${method} ${path}`).toBe(403);
+
+    const me = (await (await api("GET", "/me", cookie)).json()).user.id;
+    expect((await api("PATCH", `/users/${me}`, cookie, { disabled: true })).status).toBe(400);
+    expect((await api("DELETE", `/users/${me}`, cookie)).status).toBe(400);
+    // Blocking an account ends its sessions.
+    expect((await api("PATCH", `/users/${user.id}`, cookie, { disabled: true })).status).toBe(200);
+    expect((await api("GET", "/events", editor)).status).toBe(401);
+    expect((await api("DELETE", `/users/${user.id}`, cookie)).status).toBe(200);
+  });
+
+  test("tokens are shown once, a new password needs the current one", async () => {
+    const cookie = await signIn("a@b.de");
+    const { token } = await (await api("POST", "/tokens", cookie, { name: "Skript" })).json();
+    expect((await callTool("list_events", {}, `Bearer ${token}`)).status).toBe(200);
+    const listed = await (await api("GET", "/connections", cookie)).text();
+    expect(listed).toContain("Skript");
+    expect(listed).not.toContain(token);
+    const { id } = JSON.parse(listed).tokens.find((t: { name: string }) => t.name === "Skript");
+    await api("DELETE", `/tokens/${id}`, cookie);
+    expect((await callTool("list_events", {}, `Bearer ${token}`)).status).toBe(401);
+
+    expect((await api("PATCH", "/profile", cookie, { name: "Tester", password: "passwort-456", currentPassword: "falsch" })).status).toBe(400);
+    const changed = await api("PATCH", "/profile", cookie, { name: "Tester", password: "passwort-456", currentPassword: "passwort-123" });
+    expect(changed.status).toBe(200);
+    expect((await api("GET", "/me", cookie)).status).toBe(401);
+    expect((await api("GET", "/me", cookieOf(changed))).status).toBe(200);
   });
 });

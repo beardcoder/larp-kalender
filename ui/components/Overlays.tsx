@@ -3,13 +3,12 @@
  * Opening one adds a history entry, so the back button or gesture closes it instead of leaving the screen.
  */
 
-import type { FC } from "hono/jsx";
-import { signal } from "hono/jsx/signal";
-import { useMount } from "../lib/dom.ts";
-import { dragSheet, EASE_IN, reducedMotion, tween } from "../lib/gestures.ts";
+import { AnimatePresence, motion, useIsPresent, useMotionValue, usePresence, useTransform } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, type FC } from "react";
 import { haptic } from "../lib/haptics.ts";
-import { popInterceptors } from "../lib/router.ts";
-import { isBrowser } from "../lib/store.ts";
+import { AWAY, FADE, followPull, glide, LEAVE, SNAP, useSwipe } from "../lib/motion.ts";
+import { popOverlay, pushOverlay, useOverlayEntry } from "../lib/router.ts";
+import { atom, useStore } from "../lib/store.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 
 export interface MenuItem {
@@ -25,18 +24,18 @@ type Overlay =
   | { kind: "sheet"; id: number; title: string; Body: SheetBody }
   | { kind: "menu"; id: number; title: string; subtitle?: string; items: MenuItem[]; x: number; y: number };
 
-const $overlay = signal<Overlay | null>(null);
+export const $overlay = atom<Overlay | null>(null);
 let nextId = 1;
-let pending: (() => void)[] = [];
-/** Exit animation of the open overlay, registered by it when it mounts. */
-let animateOut: (() => void) | null = null;
-let closing = false;
+let waiting: (() => void)[] = [];
+/** What had the focus before, to give it back. */
+let opener: HTMLElement | null = null;
 
 function open(o: Overlay): void {
-  if (!$overlay.peek()) history.pushState({ ...(history.state as object), overlay: true }, "");
-  closing = false;
-  document.documentElement.classList.add("has-overlay");
-  $overlay.value = o;
+  if (!$overlay.get()) {
+    pushOverlay();
+    opener = document.activeElement as HTMLElement | null;
+  }
+  $overlay.set(o);
 }
 
 export const openSheet = (title: string, Body: SheetBody) => open({ kind: "sheet", id: nextId++, title, Body });
@@ -45,111 +44,139 @@ export const openMenu = (title: string, items: MenuItem[], x: number, y: number,
 
 /** Closes the open overlay; resolves once its history entry is gone (safe to navigate afterwards). */
 export function closeOverlay(): Promise<void> {
-  if (!$overlay.peek()) return Promise.resolve();
+  if (!$overlay.get()) return Promise.resolve();
   return new Promise((resolve) => {
-    pending.push(resolve);
-    if ((history.state as { overlay?: boolean } | null)?.overlay) history.back();
-    else finish();
+    waiting.push(resolve);
+    popOverlay();
   });
 }
 
+const close = () => void closeOverlay();
+
+/** The history entry is gone, by one of the buttons here or by going back. */
 function finish(): void {
-  if (!$overlay.peek() || closing) return;
-  closing = true;
-  document.documentElement.classList.remove("has-overlay");
-  animateOut?.();
-  setTimeout(() => {
-    closing = false;
-    animateOut = null;
-    $overlay.value = null;
-    const done = pending;
-    pending = [];
-    for (const fn of done) fn();
-  }, reducedMotion() ? 0 : 230);
+  $overlay.set(null);
+  const done = waiting;
+  waiting = [];
+  for (const fn of done) fn();
 }
-
-if (isBrowser)
-  popInterceptors.push(() => {
-    if (!$overlay.peek()) return false;
-    finish();
-    return true;
-  });
-
-const desktop = () => matchMedia("(min-width: 760px)").matches;
 
 /**
  * Backdrop handlers that close only for a tap that began on the backdrop: the finger that opened a menu with a
  * long press lifts over the backdrop, and its click must not close the menu right away.
  */
-function backdropTap(close: () => void) {
-  let down = false;
+function useBackdropTap() {
+  const down = useRef(false);
   return {
-    onPointerDown: () => (down = true),
+    onPointerDown: () => void (down.current = true),
     onClick: () => {
-      if (down) close();
-      down = false;
+      if (down.current) close();
+      down.current = false;
     },
   };
 }
 
+const onEscape = (e: React.KeyboardEvent) => void (e.key === "Escape" && close());
+
+/** From below on phones, following the finger back down; a window in the middle of larger screens. */
 function Sheet({ o }: { o: Extract<Overlay, { kind: "sheet" }> }) {
-  const close = () => void closeOverlay();
-  const mount = useMount<HTMLDivElement>((overlay) => {
-    const sheet = overlay.querySelector<HTMLElement>(".sheet")!;
-    const body = overlay.querySelector<HTMLElement>(".sheet-body")!;
-    const backdrop = overlay.querySelector<HTMLElement>(".backdrop")!;
-    sheet.focus({ preventScroll: true });
-    void tween(sheet, "transform", desktop() ? "translate3d(0,24px,0) scale(.98)" : "translate3d(0,100%,0)", "translate3d(0,0,0)", 420).then(
-      () => (sheet.style.transform = ""),
-    );
-    void tween(backdrop, "opacity", "0", "1", 300);
-    animateOut = () => {
-      void tween(sheet, "transform", sheet.style.transform || "translate3d(0,0,0)", desktop() ? "translate3d(0,16px,0) scale(.98)" : "translate3d(0,100%,0)", 220, EASE_IN);
-      void tween(backdrop, "opacity", backdrop.style.opacity || "1", "0", 220);
-    };
-    return dragSheet(sheet, body, backdrop, close);
-  });
+  const sheet = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [present, remove] = usePresence();
+  const floats = useRef(false);
+  /** 0 = open, 1 = moved down by its own height. */
+  const down = useMotionValue(1);
+  const y = useTransform(down, [0, 1], ["0%", "100%"]);
+  const shown = useMotionValue(0);
+  const leaving = useRef<Promise<unknown> | null>(null);
+
+  const leave = () => {
+    if (!floats.current) return Promise.all([glide(down, 1, AWAY), glide(shown, 0, { duration: 0.28 })]);
+    return Promise.all([glide(down, down.get() + 0.04, LEAVE), glide(shown, 0, LEAVE)]);
+  };
+
+  useLayoutEffect(() => {
+    if (!present) return void (leaving.current ?? leave()).then(remove);
+    floats.current = matchMedia("(min-width: 760px)").matches;
+    down.jump(floats.current ? 0.05 : 1);
+    void glide(down, 0);
+    void glide(shown, 1, { duration: 0.28 });
+    sheet.current!.focus({ preventScroll: true });
+  }, [present]);
+
+  const pull = {
+    onMove: (d: number) => {
+      const part = Math.max(d, 0) / sheet.current!.offsetHeight;
+      down.set(part);
+      shown.set(1 - part);
+    },
+    onEnd: (d: number, speed: number, cancelled = false) => {
+      if (!cancelled && (d > sheet.current!.offsetHeight * 0.25 || (speed > 500 && d > 30))) {
+        haptic("light");
+        leaving.current = leave();
+        return close();
+      }
+      void glide(down, 0);
+      void glide(shown, 1, FADE);
+    },
+  };
+  const swipe = useSwipe({ axis: "y", direction: 1, ...pull });
+  const latest = useRef(pull);
+  latest.current = pull;
+  useEffect(
+    () =>
+      followPull(body.current!, {
+        accepts: (target) => !target.closest("input[type=range], textarea, select, .chips-scroll"),
+        onMove: (d) => latest.current.onMove(d),
+        onEnd: (d, speed) => latest.current.onEnd(d, speed),
+      }),
+    [],
+  );
 
   return (
-    <div class="overlay" ref={mount} onKeyDown={(e: KeyboardEvent) => e.key === "Escape" && close()}>
-      <div class="backdrop" {...backdropTap(close)} />
-      <div class="sheet" role="dialog" aria-modal="true" aria-label={o.title} tabindex={-1}>
-        <div class="sheet-grabber" aria-hidden="true" />
-        <header class="sheet-head">
-          <h2>{o.title}</h2>
-          <button type="button" class="icon-btn subtle" onClick={close} aria-label="Schließen">
-            <Icon name="close" size={20} />
-          </button>
-        </header>
-        <div class="sheet-body">
+    <div className="overlay" onKeyDown={onEscape} inert={!present}>
+      <motion.div className="backdrop" style={{ opacity: shown }} {...useBackdropTap()} />
+      <motion.div
+        ref={sheet}
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={o.title}
+        tabIndex={-1}
+        style={{ y, opacity: floats.current ? shown : 1 }}
+      >
+        <div className="sheet-handle" {...swipe}>
+          <div className="sheet-grabber" aria-hidden="true" />
+          <header className="sheet-head">
+            <h2>{o.title}</h2>
+            <button type="button" className="icon-btn subtle" onClick={close} aria-label="Schließen">
+              <Icon name="close" size={20} />
+            </button>
+          </header>
+        </div>
+        <div className="sheet-body" ref={body}>
           <o.Body close={close} />
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }
 
 function Menu({ o }: { o: Extract<Overlay, { kind: "menu" }> }) {
-  const mount = useMount<HTMLDivElement>((overlay) => {
-    const m = overlay.querySelector<HTMLElement>(".menu")!;
-    const backdrop = overlay.querySelector<HTMLElement>(".backdrop")!;
-    // Keep the menu on screen, near the finger.
-    const w = m.offsetWidth;
-    const h = m.offsetHeight;
+  const menu = useRef<HTMLDivElement>(null);
+  const present = useIsPresent();
+
+  // Keep the menu on screen, near the finger, and let it grow from there.
+  useLayoutEffect(() => {
+    const m = menu.current!;
+    const [w, h] = [m.offsetWidth, m.offsetHeight];
     const x = Math.min(Math.max(o.x - w / 2, 12), innerWidth - w - 12);
     const y = o.y + h + 24 > innerHeight ? Math.max(o.y - h - 12, 12) : o.y + 12;
     m.style.left = `${x}px`;
     m.style.top = `${y}px`;
     m.style.transformOrigin = `${o.x - x}px ${o.y < y ? 0 : h}px`;
     m.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-    void tween(m, "transform", "scale(.85)", "scale(1)", 300);
-    void tween(m, "opacity", "0", "1", 160);
-    void tween(backdrop, "opacity", "0", "1", 200);
-    animateOut = () => {
-      void tween(m, "opacity", "1", "0", 160, EASE_IN);
-      void tween(backdrop, "opacity", "1", "0", 200, EASE_IN);
-    };
-  });
+  }, []);
 
   const pick = (item: MenuItem) => {
     haptic("light");
@@ -157,32 +184,41 @@ function Menu({ o }: { o: Extract<Overlay, { kind: "menu" }> }) {
   };
 
   return (
-    <div class="overlay" ref={mount} onKeyDown={(e: KeyboardEvent) => e.key === "Escape" && void closeOverlay()}>
-      <div class="backdrop backdrop-blur" {...backdropTap(() => void closeOverlay())} />
-      <div class="menu" role="menu" aria-label={o.title}>
-        <div class="menu-head">
+    <motion.div className="overlay" onKeyDown={onEscape} initial="closed" animate="open" exit="closed" inert={!present}>
+      <motion.div className="backdrop backdrop-blur" variants={{ closed: { opacity: 0 }, open: { opacity: 1 } }} transition={FADE} {...useBackdropTap()} />
+      <motion.div
+        ref={menu}
+        className="menu"
+        role="menu"
+        aria-label={o.title}
+        variants={{ closed: { opacity: 0, scale: 0.85, transition: LEAVE }, open: { opacity: 1, scale: 1, transition: { ...SNAP, opacity: { duration: 0.14 } } } }}
+      >
+        <div className="menu-head">
           <strong>{o.title}</strong>
           {o.subtitle ? <span>{o.subtitle}</span> : null}
         </div>
         {o.items.map((item) => (
-          <button
-            type="button"
-            role="menuitem"
-            class={`menu-item${item.destructive ? " is-destructive" : ""}`}
-            onClick={() => pick(item)}
-            key={item.label}
-          >
+          <button type="button" role="menuitem" className={`menu-item${item.destructive ? " is-destructive" : ""}`} onClick={() => pick(item)} key={item.label}>
             <span>{item.label}</span>
             <Icon name={item.icon} size={20} />
           </button>
         ))}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
 export function OverlayHost() {
-  const o = $overlay.value;
-  if (!o) return null;
-  return o.kind === "sheet" ? <Sheet o={o} key={o.id} /> : <Menu o={o} key={o.id} />;
+  const o = useStore($overlay);
+  const entry = useOverlayEntry();
+  useLayoutEffect(() => {
+    if (!entry) finish();
+  }, [entry]);
+  // The app below is inert while an overlay is open and takes the focus back afterwards.
+  useEffect(() => {
+    if (o || !opener) return;
+    if (opener.isConnected) opener.focus({ preventScroll: true });
+    opener = null;
+  }, [o]);
+  return <AnimatePresence>{!o ? null : o.kind === "sheet" ? <Sheet o={o} key={o.id} /> : <Menu o={o} key={o.id} />}</AnimatePresence>;
 }

@@ -162,7 +162,7 @@ const GROUND = "M0 200C70 190 130 192 200 195S330 200 400 190V240H0z";
 const shapes = (list: Shape[]) =>
   list.map(([role, d, stroke], i) =>
     stroke ? (
-      <path key={i} d={d} fill="none" stroke={`var(--${role})`} stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round" />
+      <path key={i} d={d} fill="none" stroke={`var(--${role})`} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
     ) : (
       <path key={i} d={d} fill={`var(--${role})`} />
     ),
@@ -171,7 +171,7 @@ const shapes = (list: Shape[]) =>
 /** All motifs and stamp backgrounds as symbols; once per document. */
 export function SceneSprite() {
   return (
-    <svg class="scene-sprite" width="0" height="0" aria-hidden="true">
+    <svg className="scene-sprite" width="0" height="0" aria-hidden="true">
       {LANDS.map(([sun, far, mid], i) => (
         <symbol id={`land-${i}`} viewBox="0 0 400 240" key={i}>
           <path d={C(...sun)} fill="var(--orb)" />
@@ -234,7 +234,7 @@ const TALL = new Set<Motif>(["stave"]);
 /** The narrow picture on a list card; the date is set over its sky, so the motif is drawn a little smaller. */
 export function StampArt({ world, motif, seed }: World) {
   return (
-    <svg class={`stamp-art world-${world}`} viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <svg className={`stamp-art world-${world}`} viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <use href={`#land-${seed % LANDS.length}`} />
       <use href={`#motif-${motif}`} transform={TALL.has(motif) ? "matrix(.62 0 0 .62 76 78)" : "matrix(.8 0 0 .8 40 41)"} />
       <path d={GROUND} fill={groundFill(motif)} />
@@ -269,7 +269,7 @@ const STARRY = new Set(["night", "space", "mist"]);
  * The large picture: own ridges and sun for every seed, trees at the edges, and stars, snow or birds in the sky.
  * With a place given for the sun the sky is meant for a headline and stays free of birds.
  */
-export function Scene({ world, motif, seed, sun: place, class: cls = "" }: World & { sun?: [number, number, number]; class?: string }) {
+export function Scene({ world, motif, seed, sun: place, className = "" }: World & { sun?: [number, number, number]; className?: string }) {
   const r = rng(seed * 9301 + 49297);
   const line = (n: number, base: number, amp: number) =>
     ridge(Array.from({ length: n + 1 }, (_, k): [number, number] => [Math.round((400 / n) * k), base - amp * r()]));
@@ -284,10 +284,10 @@ export function Scene({ world, motif, seed, sun: place, class: cls = "" }: World
   const edge = (from: number) => woods(...Array.from({ length: 3 }, (_, i): [number, number, number] => [Math.round(from + i * 24 + r() * 8), 212, Math.round(34 + r() * 34)]));
 
   return (
-    <svg class={`scene world-${world} ${cls}`} viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <svg className={`scene world-${world} ${className}`} viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <path d={C(...sun)} fill="var(--orb)" />
       {sky === "stars" ? <path d={dots} fill="#fff" opacity=".7" /> : null}
-      {sky === "birds" && !place ? <path d={flock} fill="none" stroke="var(--obj)" stroke-width="1.6" stroke-linecap="round" opacity=".7" /> : null}
+      {sky === "birds" && !place ? <path d={flock} fill="none" stroke="var(--obj)" strokeWidth="1.6" strokeLinecap="round" opacity=".7" /> : null}
       <path d={far} fill="var(--far)" />
       <path d={mid} fill="var(--mid)" />
       <use href={`#motif-${motif}`} />

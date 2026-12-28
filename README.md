@@ -34,20 +34,20 @@ Live: https://larp.letsbenow.de (not indexed by search engines)
   `registration`, `q`, `ids`, `deadlines=1` adds registration deadlines as separate entries), single event
   `.ics`, Google/Outlook links, CSV export `/veranstaltungen.csv` (Excel friendly, `;` + BOM, `?sep=,`), RSS
   `/feed.xml`, JSON `/api/events`.
-- **Admin backend** `/admin` (German, server-rendered forms that work without JavaScript): events with
-  drafts/suggestions review, duplicate warnings, users with roles (admin/editor/member), personal API tokens, OAuth
+- **Admin backend** `/admin` (German, a React app of its own on a JSON API): events with drafts/suggestions review,
+  duplicate warnings, a question before unsaved edits get lost, users with roles (admin/editor/member), personal API tokens, OAuth
   connections, MCP setup guide incl. a ready-to-use ChatGPT task prompt.
 - **MCP server** `/mcp` (Streamable HTTP, stateless) with OAuth 2.1 (dynamic client registration, PKCE) for
   claude.ai and ChatGPT connectors, or Bearer API tokens (`lk_…`) for Claude Code and scripts.
 - Duplicate detection (same link or similar title within a week) for every create.
 - Background geocoding via OpenStreetMap Nominatim (for radius search and maps).
 - `noindex` everywhere (`X-Robots-Tag`, meta tag, `robots.txt`) unless `ALLOW_INDEXING=true`.
-- One Bun process with SQLite, ~60 MB RSS.
+- One Bun process with SQLite, ~65 MB RSS after the start, ~100 MB after some traffic.
 
 ## Stack
 
-[Hono](https://hono.dev) on Bun · `hono/jsx` for server rendering, `hono/jsx/dom` with `hono/jsx/signal` in the
-browser (the same components render on both sides) · bun:sqlite · Zod · MCP TypeScript SDK · web-push.
+[Hono](https://hono.dev) on Bun · [React](https://react.dev) 19 with [React Router](https://reactrouter.com) for the app
+(rendered on the server, hydrated in the browser) and the backend · [Motion](https://motion.dev) for movement · bun:sqlite · Zod · MCP TypeScript SDK · web-push.
 `Bun.build` bundles the browser code and styles; there is no other build tool.
 
 ## Project layout
@@ -57,19 +57,30 @@ browser (the same components render on both sides) · bun:sqlite · Zod · MCP T
 | `server/app.ts` | The Hono app: security headers, CORS for public feeds, compression, CSRF check for forms, static files, error handling. `server/index.ts` starts it with `Bun.serve`. |
 | `server/routes/api.ts` | JSON API of the app (`defineHandler` + Zod): events, app data, notifications, live (SSE), places, push, accounts, suggestions. |
 | `server/routes/integrations.ts` | Feeds (iCal, CSV, RSS), the MCP endpoint and the OAuth 2.1 server for AI clients. |
-| `server/pages/app.tsx` | App pages: every app URL renders the shell on the server (`jsxRenderer`) with its data embedded, Open Graph tags per event. |
-| `server/admin/` | Editorial backend: server-rendered pages and plain form posts (post/redirect/get with flash messages). |
-| `ui/` | The browser app. `App.tsx` is the stack navigator, `screens/` the screens, `components/` shared pieces, `lib/` signals (data, router, device state, push, notices) and gestures. `admin.ts` is the backend's small script, `sw.ts` the service worker. |
+| `server/pages/app.tsx` | App pages: every app URL renders the React app on the server with its data embedded, Open Graph tags per event. |
+| `server/admin/` | Editorial backend: `api.ts` is its JSON API (`/admin/api`), `shell.tsx` the HTML frame of its pages. |
+| `ui/` | The browser app. `App.tsx` is the stack navigator, `screens/` the screens, `components/` shared pieces, `lib/` stores (data, device state, push, notices), the router and the gestures. `sw.ts` is the service worker. |
+| `ui/admin.tsx`, `ui/admin/` | The backend in the browser: routes with loaders and actions, one file per page. |
 | `ui/styles/` | `base.css` (tokens, fonts, buttons) shared by `app.css` and `admin.css`. |
 | `lib/server/` | Framework-free domain code: database, events, users, push, feeds, OAuth, MCP, geocoding. `getApp()` is the per-process singleton. |
 | `lib/shared/` | Vocabularies, types, date formatting and reminder rules used on both sides. |
 | `scripts/build.ts` | Builds `dist/`: hashed bundles, styles and fonts, the service worker with its precache list, `.br`/`.gz` copies. |
 
-State in the browser lives in signals: server data in `ui/lib/data.ts`, the navigation stack in `ui/lib/router.ts`
-(kept in `history.state`, so back/forward and reloads restore it), device-only state (bookmarks, filters, radius,
-theme) in localStorage-backed signals. Gestures and animations work on the DOM directly (`ui/lib/gestures.ts`) and
-never re-render. Forms of other sites are refused (`hono/csrf`); the app's own JSON calls carry the session cookie
-(`SameSite=Lax`).
+State in the browser lives in small stores (`ui/lib/store.ts`, read with `useSyncExternalStore`): server data in
+`ui/lib/data.ts`, device-only state (bookmarks, filters, radius, theme) in localStorage-backed ones. The app starts with
+what the server knew and switches to the state of the device once it is hydrated.
+
+React Router runs in two modes. The app uses the declarative one, because its data is there before any page opens, also
+offline; the stack of open screens travels in `location.state` (`ui/lib/router.ts`), so back/forward and reloads restore
+it. The backend uses the data router: loaders fetch from `/admin/api` before a page shows, actions change something and
+have the page's data loaded again.
+
+Everything that moves is a Motion value. The gestures (`ui/lib/motion.ts`) write to it directly, so following a finger
+never re-renders; letting go hands its speed to a spring. The app stays clear of Motion's `drag` and `layout` props, whose
+code loads on demand; the backend uses `layoutId`. `.claude/skills/motion` and `.mcp.json` bring Motion's own guidance to
+Claude Code.
+
+Forms of other sites are refused (`hono/csrf`); the JSON calls carry the session cookie (`SameSite=Lax`).
 
 ## MCP tools
 

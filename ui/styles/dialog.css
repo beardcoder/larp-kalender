@@ -1,0 +1,74 @@
+/* Questions that need an answer first (ui/components/Dialog.tsx), in the app and in the backend. */
+
+.ask {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+.ask[open] {
+  display: grid;
+  place-items: center;
+}
+.ask::backdrop {
+  background: none;
+}
+.ask .backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(8 12 14 / 0.42);
+}
+.ask-box {
+  position: relative;
+  width: min(340px, 100%);
+  padding: 22px 20px 18px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+.ask-box h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.ask-box p {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.ask-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.ask-field input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.ask-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+.ask-actions .btn {
+  flex: 1;
+}
